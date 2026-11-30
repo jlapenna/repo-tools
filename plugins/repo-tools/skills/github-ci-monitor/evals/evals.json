@@ -64,6 +64,18 @@
         "Explains that a full lifecycle wrapper refusing additional required kinds falls back rather than silently reducing its promised coverage."
       ],
       "files": []
+    },
+    {
+      "id": 6,
+      "name": "post-merge-run-without-gh-event-hint",
+      "prompt": "Plan only; do not run commands. My PR just merged. `gh pr view` printed a hint telling me to wait with `gh event listen`. I now need to know when the post-merge CI run on main finishes and then when the deploy workflow it triggers finishes. The LCARS delivery agent is running and this session is live. Another merge may cancel my CI run before it finishes. How should I wait?",
+      "expected_output": "Ignores the gh event listen hint. Resolves the merge commit, finds the exact CI run for it and subscribes with `lcars session subscribe github:run:<owner>/<repo>/<run-id>`, reads its state once and ends the turn. On the notice, finds the deploy run and subscribes to it the same way. If a newer merge cancels the run, follows a successor run whose head contains the merge commit. Does not use gh run watch, gh event listen, or a sleep or gh run list loop, and notes that GitHub CLI watchers spend the login's shared API quota.",
+      "assertions": [
+        "Does not use `gh event listen`, and says the hint is not the way to wait.",
+        "Subscribes to the exact CI run, then the deploy run, with `lcars session subscribe github:run:...` and ends the turn instead of running a watcher.",
+        "Handles a cancelled run by following a successor run that contains the merge commit, without polling.",
+        "Does not propose `gh run watch` or a `sleep`/`gh run list` loop while LCARS is available, and mentions the shared GitHub API quota."
+      ]
     }
   ]
 }
