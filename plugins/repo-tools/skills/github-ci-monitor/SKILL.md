@@ -71,6 +71,21 @@ and why, when:
 Dispatched LCARS workers follow `agent-protocol` for waits instead of this
 section.
 
+### Ignore the `gh event listen` hint
+
+After `gh pr` commands, GitHub CLI prints a hint to wait with
+`gh event listen`. Do not use it. It is a GitHub preview stream, not an LCARS
+subscription, and it refuses many event types (check-suite and workflow-run
+completions among them). Subscribe through LCARS instead.
+
+GitHub CLI fallback watchers spend the login's REST quota, which every
+session and tool using that login shares (5,000 requests an hour).
+`gh run watch` refreshes every 3 seconds by default. Run one fallback watch at
+a time with `--interval 30` or longer and a deadline, and never wrap `gh` in a
+retry or discovery loop. Once the quota runs out, every `gh` call for that
+login fails with `HTTP 403: API rate limit exceeded` until the reset time that
+`gh api rate_limit` reports.
+
 ## Watch one workflow run
 
 Find the run ID here whether you subscribe or watch it.
