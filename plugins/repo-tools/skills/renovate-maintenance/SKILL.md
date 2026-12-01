@@ -85,6 +85,27 @@ trusted production state or physical hardware, read
   refresh clears it. A local lookup is useful evidence but is not the hosted
   acceptance result.
 
+## Version pinning and sync hygiene
+
+- **One owner per version:** Have scripts, workflows, and Dockerfiles read from
+  a single version file (such as `.terraform-version` or `.node-version`), and
+  have docs link to that file instead of repeating exact version numbers. Never
+  add a Renovate custom regex manager solely to keep duplicate copies or
+  assertions in sync.
+- **Delete redundant version assertions:** Never add or synchronize hardcoded
+  exact `x.y.z` tool-version assertions (such as
+  `node -p 'process.versions.node' = 26.13.1` or
+  `[[ "$node_version" == v26.14.0 ]]`) in Dockerfiles, readiness scripts, or
+  tests. If normal execution already exercises the binary, delete the
+  assertion; otherwise check capability or major version (`v26.*`).
+- **Pin container images by major + digest:** Use major tag plus digest
+  (`node:26-slim@sha256:...`), not exact patch tags
+  (`node:26.14.0-slim@sha256:...`), unless a specific upstream bug requires a
+  floor (which belongs in `engines` or dependency constraints).
+- **Build Dockerfiles on PRs:** Any repository where Renovate can edit a
+  `Dockerfile` must run a build-only PR check so broken Dockerfiles cannot
+  auto-merge.
+
 ## Deliver and close the sweep
 
 1. Require all repository-mandated checks and resolved actionable threads on
