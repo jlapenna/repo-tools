@@ -37,6 +37,13 @@ suites without linked rationale, obsolete compatibility paths, and migration
 code together with the migration tests that no longer protect the final
 contract.
 
+Delete hardcoded exact `x.y.z` tool-version assertions (such as
+`node -p 'process.versions.node' = 26.13.1` or
+`[[ "$node_version" == v26.14.0 ]]`) in tests, readiness scripts, and
+Dockerfiles rather than synchronizing them with dependency updates. If normal
+execution already exercises the binary, delete the assertion; otherwise check
+the required capability or major version (`v26.*`).
+
 Do not remove a real contract test merely because it is flaky: fix or
 quarantine it with an owner and linked issue. A test is redundant only when a
 stronger check covers every breaking event, blocks that event, and is not
@@ -54,7 +61,9 @@ Each check is exactly one of:
 "Informational" alone is not a consumer. Remove a check with no consumer.
 Measure the artifact that ships at the boundary where it ships: image budgets
 belong before image publication, deployment smoke checks around deployment,
-and cross-repository checks only at the relevant interface.
+and cross-repository checks only at the relevant interface. Any repository
+where Renovate can edit a `Dockerfile` must run a build-only pull-request check
+so broken Dockerfiles cannot auto-merge.
 
 ## Required jobs and control flags
 
