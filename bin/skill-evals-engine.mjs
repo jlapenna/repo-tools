@@ -145,7 +145,9 @@ export async function evaluateCases(
                   outputSchema: judgeSchema,
                 });
                 appendFileSync(tracePath, JSON.stringify({ judgeResponse: judged.answer, usage: judged.usage, native: judged.native }) + "\n");
-                const verdict = JSON.parse(judged.answer);
+                const rawVerdict = judged.answer.trim();
+                const fenced = /^```(?:json)?\s*\n([\s\S]*?)\n```$/.exec(rawVerdict);
+                const verdict = JSON.parse(fenced ? fenced[1] : rawVerdict);
                 if (
                   typeof verdict.passed !== "boolean" ||
                   typeof verdict.explanation !== "string"

@@ -5,7 +5,7 @@ import {appendFileSync,existsSync,mkdirSync,mkdtempSync,readFileSync,rmSync,writ
 import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {AcpClient,quotaNotice,evaluate,nativeCost,parseOptions,prepareNative,authorizeArtifactRead,providerLimited} from './skill-evals-acp.mjs';
+import {AcpClient,quotaNotice,evaluate,nativeCost,parseOptions,prepareNative,authorizeArtifactRead,authorizeEvalMcpTool,providerLimited} from './skill-evals-acp.mjs';
 import {parseArgs,plan} from './skill-evals.mjs';
 const fixture=fileURLToPath(new URL('./skill-evals-acp.fixture.mjs',import.meta.url));
 function input(t){
@@ -147,4 +147,17 @@ test('only a short tool-free reply that is the quota notice counts',()=>{
  assert.equal(quotaNotice(notice,[{tool:'Skill'}]),false);
  assert.equal(quotaNotice('The skill says: ⚠ quota reached means wait.',[]),false);
  assert.equal(quotaNotice(notice+'x'.repeat(1100),[]),false);
+});
+test('opencode ACP uses only supported acp args and Antigravity approves bounded eval MCP tools and timestamped spill files',t=>{
+ const f=input(t),ocRoot=path.join(f.root,'oc');mkdirSync(ocRoot);
+ assert.deepEqual(prepareNative('opencode',ocRoot,{PATH:process.env.PATH}).args,['acp']);
+ assert.equal(authorizeEvalMcpTool({kind:'other',name:'mcp_eval_Skill'},['Skill','Read']),true);
+ assert.equal(authorizeEvalMcpTool({kind:'other',name:'mcp_eval_Grep'},['Skill','Read']),false);
+ assert.equal(authorizeEvalMcpTool({kind:'other',name:'mcp_other_Skill'},['Skill']),false);
+ assert.equal(authorizeEvalMcpTool({kind:'read',name:'mcp_eval_Read'},['Read']),false);
+ const step=path.join(f.root,'gemini','antigravity-cli','brain','owned','.system_generated','steps','4');mkdirSync(step,{recursive:true});
+ const file=path.join(step,'output.txt'),trace=path.join(f.root,'tools.jsonl');
+ writeFileSync(file,'Created At: 2026-12-02T07:28:39Z\nCompleted At: 2026-12-02T07:28:40Z\nbounded MCP output');
+ writeFileSync(trace,JSON.stringify({type:'tool.call',result:'bounded MCP output'})+'\n');
+ assert.equal(authorizeArtifactRead({kind:'read',rawInput:{Path:file}},f.root,'owned',trace),true);
 });
