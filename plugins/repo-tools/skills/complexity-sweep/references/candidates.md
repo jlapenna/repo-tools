@@ -13,6 +13,12 @@ existing checks to find:
   that have already drifted or that usually change together.
 - Layers, configurable frameworks, indirect dispatch or duplicated state that
   make a current operation harder to trace without serving a present need.
+- Change-detector tests that require edits after behavior-preserving refactors
+  or mirror the code under test. Actively look for them in tests that routinely
+  change alongside implementation. Apply the
+  [testing policy](../../testing-policy/references/testing-policy.md#coverage-that-does-not-earn-its-cost)
+  to delete unearned assertions and rewrite any coverage a real contract still
+  needs. Record the protected behavior and the evidence for the decision.
 - Stale documentation, setup steps or generated projections that disagree with
   their actual owner and make routine maintenance fail.
 - Custom security protocols, encryption, signing, key or token lifecycles and

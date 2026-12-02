@@ -30,6 +30,21 @@ Use the cheapest layer that exercises the contract:
 
 ## Coverage that does not earn its cost
 
+Reject new [change-detector tests](https://testing.googleblog.com/2015/01/testing-on-toilet-change-detector-tests.html)
+in review. These tests mirror the implementation and can fail after a
+behavior-preserving refactor while accepting an incorrect implementation.
+Look for expected values computed using the logic under test, source or
+layout assertions, incidental snapshots, and mocks that pin internal call
+order, counts, or arguments. A snapshot or interaction assertion earns its
+place when the asserted detail is itself a supported contract, such as a
+published output format or an idempotency key required by an external API.
+
+For existing tests, name the concrete production defect each assertion would
+catch. Delete assertions with no observable contract and delete the test if
+none remain. When a real contract needs coverage, rewrite the test against the
+supported boundary with independently specified expectations, choosing an
+input or failure that distinguishes correct behavior from the defect.
+
 Remove tests that prove only a private implementation detail, framework
 behavior, a hypothetical feature, a typed literal, a constant, or an
 expectation reimplemented inline in the test. Remove permanently skipped
