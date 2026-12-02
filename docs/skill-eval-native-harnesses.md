@@ -8,7 +8,7 @@ not select credentials, models or executable code.
 | --- | --- | --- |
 | `claude` (default) | Stock `claude plugin eval` | Native Claude Code login or caller credential |
 | `codex` | Codex app-server, read-only dynamic tools | Caller-owned auth-only `CODEX_HOME`; rotating leases stay with the caller |
-| `opencode` | OpenCode ACP, `--pure` | Explicit provider configuration and named credential environment |
+| `opencode` | OpenCode ACP, isolated `HOME`/`XDG_*` + `OPENCODE_CONFIG_CONTENT` | Explicit provider configuration and named credential environment |
 | `goose` | Goose ACP | Explicit provider/model and native provider environment |
 | `antigravity` (`agy`) | Antigravity ACP with a fresh Gemini configuration root | Existing native application login directory, never a token copy |
 
@@ -39,8 +39,8 @@ the shared suite before snapshots, cache lookup, inference and reporting.
 
 ## Native configuration
 
-OpenCode receives a fresh home/config/data/cache, no project checkout and
-`--pure`. Set `REPO_EVAL_OPENCODE_PROVIDER` to the native `provider` object
+OpenCode receives a fresh home/config/data/cache, no project checkout, and
+explicitly disabled default plugins and external skills. Set `REPO_EVAL_OPENCODE_PROVIDER` to the native `provider` object
 (JSON), with credential references such as `{env:MY_API_KEY}`. List only the
 needed environment names in comma-separated `REPO_EVAL_OPENCODE_ENV`; names
 must end in `KEY`, `TOKEN`, `HOST` or `URL`. Ambient OpenCode configuration,

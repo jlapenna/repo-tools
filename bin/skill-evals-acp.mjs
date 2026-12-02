@@ -68,7 +68,7 @@ export function prepareNative(harness, root, env = process.env) {
   let command, args, cleanup = () => {};
   if (harness === 'opencode') {
     command = nativeBinary(harness, env);
-    args = ['acp', '--pure', '--cwd', workspace];
+    args = ['acp'];
     const provider = env.REPO_EVAL_OPENCODE_PROVIDER ? JSON.parse(env.REPO_EVAL_OPENCODE_PROVIDER) : {};
     childEnv.OPENCODE_CONFIG_CONTENT = JSON.stringify({ provider, plugin: [], instructions: [], skills: [], autoupdate: false, share: 'disabled', permission: { '*': 'deny', 'eval_*': 'allow' }, agent: { build: { permission: { '*': 'deny', 'eval_*': 'allow' } } } });
     childEnv.OPENCODE_DISABLE_DEFAULT_PLUGINS = 'true';
@@ -109,6 +109,18 @@ export function prepareNative(harness, root, env = process.env) {
   return { command, args, env: childEnv, workspace, cleanup };
 }
 
+// Antigravity in strict mode asks ACP permission for our own bounded `eval` MCP
+// tools (`mcp_eval_Skill`, `mcp_eval_Read`, `mcp_eval_Glob`, `mcp_eval_Grep`).
+// Approve only those four bounded eval tools; every native write, shell, web
+// and arbitrary file-read tool stays denied.
+const EVAL_MCP_TOOL = /^mcp_eval_(Skill|Read|Glob|Grep)$/;
+export function authorizeEvalMcpTool(call, allowed = []) {
+  if (call?.kind !== 'other' || typeof call?.name !== 'string') return false;
+  const match = EVAL_MCP_TOOL.exec(call.name);
+  if (!match) return false;
+  return allowed.length === 0 || allowed.includes(match[1]);
+}
+
 // Antigravity spills long MCP results to its own output files. Authorize only
 // an exact copy of a result already produced by this case's bounded tools;
 // ordinary native reads and every native write/shell/network action stay denied.
@@ -119,8 +131,9 @@ export function authorizeArtifactRead(call, root, sessionId, toolTrace) {
     const file = realpathSync(path.resolve(root, 'workspace', call.rawInput.Path));
     const relative = path.relative(base, file);
     if (!/^steps\/\d+\/output\.txt$/.test(relative) || !statSync(file).isFile() || statSync(file).size > 65536 || statSync(toolTrace).size > 16 * 1024 * 1024) return false;
-    const content = readFileSync(file, 'utf8');
-    return readFileSync(toolTrace, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).some(event => event.type === 'tool.call' && event.result === content);
+    const raw = readFileSync(file, 'utf8');
+    const content = raw.replace(/^Created At: [^\n]+\nCompleted At: [^\n]+\n/, '');
+    return readFileSync(toolTrace, 'utf8').split('\n').filter(Boolean).map(line => JSON.parse(line)).some(event => event.type === 'tool.call' && (event.result === raw || event.result === content));
   } catch { return false; }
 }
 
@@ -178,12 +191,17 @@ export class AcpClient {
           .onRequest(methods.client.session.requestPermission, async ({ params }) => {
             const call = { ...nativeCalls.get(params.toolCall.toolCallId), ...params.toolCall };
             const option = params.options.find(x => x.kind === 'allow_once');
+            if (option && this.harness === 'antigravity' && tools && authorizeEvalMcpTool(call, allowed)) {
+              record({ event: 'native.eval_mcp.allowed', name: call.name });
+              return { outcome: { outcome: 'selected', optionId: option.optionId } };
+            }
             if (option && this.harness === 'antigravity' && authorizeArtifactRead(call, root, sessionId, toolTrace)) {
               record({ event: 'native.artifact.read', path: call.rawInput.Path });
               return { outcome: { outcome: 'selected', optionId: option.optionId } };
             }
             record({ event: 'native.permission.denied', kind: call.kind, inputKeys: Object.keys(call.rawInput ?? {}), knownIdentity: nativeCalls.has(params.toolCall.toolCallId) });
-            return { outcome: { outcome: 'cancelled' } };
+            const deny = params.options.find(x => x.kind === 'reject_once');
+            return deny ? { outcome: { outcome: 'selected', optionId: deny.optionId } } : { outcome: { outcome: 'cancelled' } };
           })
           .onNotification(methods.client.session.update, ({ params: { update } }) => {
             if (['tool_call', 'tool_call_update'].includes(update.sessionUpdate)) nativeCalls.set(update.toolCallId, { ...nativeCalls.get(update.toolCallId), ...update });
