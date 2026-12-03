@@ -205,3 +205,26 @@ test("vendored skills are not version-pinned by Renovate", () => {
     }
   }
 });
+
+test("annotated version pins are found in .env files and workflows", () => {
+  const [manager] = preset.customManagers;
+  const pattern = new RegExp(manager.matchStrings[0]);
+  const files = (file) =>
+    manager.managerFilePatterns.some((p) =>
+      new RegExp(p.slice(1, -1)).test(file),
+    );
+  assert.ok(files("apps/runner-autoscaler/runner-image/repo-checks.env"));
+  assert.ok(files(".github/workflows/gitleaks.yml"));
+  assert.ok(!files("src/index.ts"));
+  const env = pattern.exec(
+    "# renovate: datasource=github-releases depName=gitleaks/gitleaks\nGITLEAKS_VERSION=8.30.1\n",
+  );
+  assert.equal(env?.groups.depName, "gitleaks/gitleaks");
+  assert.equal(env?.groups.currentValue, "8.30.1");
+  const yaml = pattern.exec(
+    "          # renovate: datasource=github-releases depName=hashicorp/terraform versioning=semver\n          terraform_version: 'v1.16.5'\n",
+  );
+  assert.equal(yaml?.groups.currentValue, "1.16.5");
+  assert.equal(yaml?.groups.versioning, "semver");
+  assert.equal(pattern.exec("GITLEAKS_VERSION=8.30.1\n"), null);
+});

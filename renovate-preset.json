@@ -53,6 +53,22 @@
       "newLogLevel": "info"
     }
   ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": [
+        "Annotated version pins: a comment line `# renovate: datasource=<datasource> depName=<name>` (optionally ` versioning=<scheme>`) directly above a KEY=VERSION or KEY: VERSION line in a .env file or workflow. This is how a fleet-wide tool version is pinned once and kept current, e.g. Gitleaks in agent-lcars' setup-repo-checks pins (apps/runner-autoscaler/runner-image/repo-checks.env), which every member repository's generated gitleaks.yml installs."
+      ],
+      "managerFilePatterns": [
+        "/(^|/)[^/]*\\.env$/",
+        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s*\\n[^\\n=:]+[=:]\\s*['\"]?v?(?<currentValue>\\d[\\w.+-]*)['\"]?"
+      ],
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}"
+    }
+  ],
   "packageRules": [
     {
       "description": "Group and automerge updates that preserve the declared compatibility range",
