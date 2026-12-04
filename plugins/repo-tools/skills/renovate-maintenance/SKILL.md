@@ -100,10 +100,15 @@ trusted production state or physical hardware, read
   `ARG TOOL_VERSION=1.2.3`, or `# renovate: datasource=git-refs
   depName=https://github.com/owner/repo branch=main` (or
   `datasource=github-tags depName=owner/repo tag=v1.2.3`) above
-  `ARG TOOL_COMMIT=<40-hex>`. Each such pin gets its own PR. When the pin sits
-  beside a sha256 or a patch that Renovate cannot update, finish that PR by
-  updating them; do not drop the check. Never annotate first-party
-  (jlapenna, supersprinklesracing) software.
+  `ARG TOOL_COMMIT=<40-hex>`. A downloaded release asset keeps its sha256
+  pinned in the repository, checked with `sha256sum --check --strict`; never
+  verify against a checksum file fetched from the same release. Put
+  `# renovate-sha256: datasource=github-release-attachments depName=owner/repo`
+  above the exact release tag (`TOOL_VERSION=v1.2.3`) and the hash
+  (`TOOL_SHA256=<64-hex>`) so Renovate moves both. Each such pin gets its own
+  PR. When a pin sits beside a hash or a patch that Renovate cannot update,
+  finish that PR by updating them; do not drop the check. Never annotate
+  first-party (jlapenna, supersprinklesracing) software.
 - **Delete redundant version assertions:** Never add or synchronize hardcoded
   exact `x.y.z` tool-version assertions (such as
   `node -p 'process.versions.node' = 26.13.1` or

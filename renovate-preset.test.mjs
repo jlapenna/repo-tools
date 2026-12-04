@@ -335,3 +335,27 @@ test("annotated pins open their own PRs, outside the grouped non-major PR", () =
   assert.equal(rules[own].groupSlug, null);
   assert.equal(rules[own].automerge, undefined);
 });
+
+test("hashed download pins move the release tag and the asset sha256 together", () => {
+  const hashed = preset.customManagers[2];
+  const pattern = new RegExp(hashed.matchStrings[0]);
+  const block = pattern.exec(
+    "      # renovate-sha256: datasource=github-release-attachments depName=gitleaks/gitleaks\n      GITLEAKS_VERSION: v8.30.1\n      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb\n",
+  );
+  assert.equal(block?.groups.datasource, "github-release-attachments");
+  assert.equal(block?.groups.currentValue, "v8.30.1");
+  assert.equal(
+    block?.groups.currentDigest,
+    "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+  );
+  assert.equal(hashed.depTypeTemplate, "annotated-pin");
+  // The renovate-sha256 marker keeps the version-only manager from extracting the same pin twice.
+  assert.equal(
+    new RegExp(preset.customManagers[0].matchStrings[0]).exec(block.input),
+    null,
+  );
+  assert.equal(
+    new RegExp(preset.customManagers[1].matchStrings[0]).exec(block.input),
+    null,
+  );
+});
