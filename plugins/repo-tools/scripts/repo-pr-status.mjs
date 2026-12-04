@@ -33,8 +33,11 @@ const QUERY = `query($owner: String!, $name: String!, $pr: Int!) {
       commits(last: 1) { nodes { commit { oid
         statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
           __typename
-          ... on CheckRun { name status conclusion isRequired(pullRequestNumber: $pr) }
-          ... on StatusContext { context state isRequired(pullRequestNumber: $pr) }
+          ... on CheckRun {
+            name status conclusion startedAt isRequired(pullRequestNumber: $pr)
+            checkSuite { workflowRun { createdAt event workflow { name } } }
+          }
+          ... on StatusContext { context state createdAt isRequired(pullRequestNumber: $pr) }
         } } }
       } } }
     }
@@ -55,6 +58,23 @@ function bucket(context) {
   return PASS.has(context.conclusion) ? 'pass' : 'fail';
 }
 
+// A rerun on the same commit can leave several contexts for one check.
+function latestChecks(contexts) {
+  const latest = new Map();
+  for (const context of contexts) {
+    const run = context.checkSuite?.workflowRun;
+    const key = JSON.stringify(context.__typename === 'StatusContext'
+      ? [context.context]
+      : [context.name, run?.workflow?.name, run?.event]);
+    // A queued workflow may not have a check start time yet.
+    const timestamp = context.startedAt ?? context.createdAt ?? run?.createdAt ?? '';
+    if (!latest.has(key) || timestamp > latest.get(key).timestamp) {
+      latest.set(key, { context, timestamp });
+    }
+  }
+  return [...latest.values()].map(({ context }) => context);
+}
+
 // Classify a GraphQL pullRequest node. Throws Indeterminate when the evidence
 // is incomplete or not tied to the current head.
 export function classify(pr) {
@@ -72,7 +92,7 @@ export function classify(pr) {
     throw new Indeterminate('incomplete checks or review threads; refusing a partial answer');
   }
 
-  const required = checksComplete ? (contexts?.nodes ?? []).filter((c) => c.isRequired) : [];
+  const required = checksComplete ? latestChecks(contexts?.nodes ?? []).filter((c) => c.isRequired) : [];
   const failed = required.filter((c) => bucket(c) === 'fail').map((c) => c.name ?? c.context);
   const pending = required.filter((c) => bucket(c) === 'pending').length;
   const unresolved = threadsComplete ? pr.reviewThreads.nodes.filter((t) => !t.isResolved).length : null;

@@ -135,7 +135,8 @@ if ! command -v node >/dev/null 2>&1; then
 fi
 
 # Both package and plugin installs ship the classifier beside this script.
-pr_status_mjs="$(dirname "${BASH_SOURCE[0]}")/repo-pr-status.mjs"
+script_path="$(node -p 'require("node:fs").realpathSync(process.argv[1])' -- "${BASH_SOURCE[0]}")"
+pr_status_mjs="$(dirname "$script_path")/repo-pr-status.mjs"
 if [ -f "$pr_status_mjs" ]; then
   pr_status=(node "$pr_status_mjs")
 elif command -v repo-pr-status >/dev/null 2>&1; then

@@ -89,6 +89,34 @@ test('failed or cancelled required checks block with one-token names', () => {
   assert.equal(json.reasons[0], 'checks-failed:E2E_Tests,verify,ci/legacy');
 });
 
+test('newest checks replace superseded results without merging distinct workflows or events', () => {
+  const old = '2026-12-04T01:00:00Z';
+  const newer = '2026-12-04T02:00:00Z';
+  const workflowCheck = (workflow, event, status, conclusion, startedAt, createdAt) => ({
+    ...check('verify', status, conclusion),
+    startedAt,
+    checkSuite: { workflowRun: { workflow: { name: workflow }, event, createdAt } },
+  });
+  const contexts = [
+    workflowCheck('CI', 'pull_request', 'COMPLETED', 'CANCELLED', old, old),
+    workflowCheck('CI', 'pull_request', 'QUEUED', null, null, newer),
+    workflowCheck('CI', 'push', 'COMPLETED', 'SUCCESS', old, old),
+    workflowCheck('Other CI', 'pull_request', 'COMPLETED', 'SUCCESS', old, old),
+    { __typename: 'StatusContext', context: 'verify', state: 'SUCCESS', createdAt: newer, isRequired: true },
+    { __typename: 'StatusContext', context: 'verify', state: 'ERROR', createdAt: old, isRequired: true },
+  ];
+  const waiting = run(prBody({ contexts }));
+  assert.equal(waiting.status, 0);
+  assert.equal(waiting.json.state, 'waiting');
+  assert.deepEqual(waiting.json.requiredChecks, { total: 4, passed: 3, pending: 1, failed: [] });
+
+  contexts[1] = workflowCheck('CI', 'pull_request', 'COMPLETED', 'SUCCESS', newer, newer);
+  const ready = run(prBody({ contexts: contexts.reverse() }));
+  assert.equal(ready.status, 0);
+  assert.equal(ready.json.state, 'ready');
+  assert.deepEqual(ready.json.requiredChecks, { total: 4, passed: 4, pending: 0, failed: [] });
+});
+
 test('conflicting PR is blocked as dirty', () => {
   const { status, json } = run(prBody({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }));
   assert.equal(status, 2);

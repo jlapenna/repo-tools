@@ -246,6 +246,13 @@ WATCH_PATH="$plugin_only_path" run_watch CLOSED --poll
 grep -Fqx 'VERDICT ATTENTION 123 closed-unmerged' <<<"$output"
 echo 'watch-prs plugin-only terminal-state test passed'
 
+# npm exposes the package command as a symlink outside the scripts directory.
+mkdir -p "$tmp/node_modules/.bin"
+ln -s "../../layout/plugins/repo-tools/scripts/repo-watch-prs.sh" "$tmp/node_modules/.bin/repo-watch-prs"
+watch="$tmp/node_modules/.bin/repo-watch-prs" WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
+[ "$status" -eq 0 ]
+grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
+
 # Review completion belongs to the requested round, even when older rounds
 # or another commenter post the same text and the PR check remains pending.
 cat >"$tmp/gh" <<'MOCK'
