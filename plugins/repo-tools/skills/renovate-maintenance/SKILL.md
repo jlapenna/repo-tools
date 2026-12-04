@@ -92,6 +92,18 @@ trusted production state or physical hardware, read
   have docs link to that file instead of repeating exact version numbers. Never
   add a Renovate custom regex manager solely to keep duplicate copies or
   assertions in sync.
+- **Annotate pins Renovate cannot see:** A tool downloaded by URL or a
+  third-party source checked out at a commit (in a Dockerfile, shell script,
+  `.env` file or workflow) gets one variable and a shared-preset annotation
+  on the line above it, and the URL or `git checkout` reads that variable:
+  `# renovate: datasource=github-releases depName=owner/repo` above
+  `ARG TOOL_VERSION=1.2.3`, or `# renovate: datasource=git-refs
+  depName=https://github.com/owner/repo branch=main` (or
+  `datasource=github-tags depName=owner/repo tag=v1.2.3`) above
+  `ARG TOOL_COMMIT=<40-hex>`. Each such pin gets its own PR. When the pin sits
+  beside a sha256 or a patch that Renovate cannot update, finish that PR by
+  updating them; do not drop the check. Never annotate first-party
+  (jlapenna, supersprinklesracing) software.
 - **Delete redundant version assertions:** Never add or synchronize hardcoded
   exact `x.y.z` tool-version assertions (such as
   `node -p 'process.versions.node' = 26.13.1` or
