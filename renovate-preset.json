@@ -60,16 +60,58 @@
     {
       "customType": "regex",
       "description": [
-        "Annotated version pins: a comment line `# renovate: datasource=<datasource> depName=<name>` (optionally ` versioning=<scheme>`) directly above a KEY=VERSION or KEY: VERSION line in a .env file or workflow. This is how a fleet-wide tool version is pinned once and kept current, e.g. Gitleaks in agent-lcars' setup-repo-checks pins (apps/runner-autoscaler/runner-image/repo-checks.env), which every member repository's generated gitleaks.yml installs."
+        "Annotated version pins: a comment line `# renovate: datasource=<datasource> depName=<name>` (optionally ` versioning=<scheme>`) directly above a KEY=VERSION or KEY: VERSION line (`ARG NAME=1.2.3` in a Dockerfile, `name=1.2.3` or `local name=\"1.2.3\"` in a shell script) in a .env file, workflow, Dockerfile or shell script. This is how a fleet-wide tool version is pinned once and kept current, e.g. Gitleaks in agent-lcars' setup-repo-checks pins (apps/runner-autoscaler/runner-image/repo-checks.env), which every member repository's generated gitleaks.yml installs. A download URL carries the version through that variable instead of a literal, so the one annotated line moves it. A leading v in the release tag is dropped from the pinned value.",
+        "Never annotate software the maintainer owns (jlapenna/*, supersprinklesracing/*): first-party code is consumed from its own release or image, not pinned in another repository."
       ],
       "managerFilePatterns": [
         "/(^|/)[^/]*\\.env$/",
-        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/"
+        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/(^|/)(Dockerfile|Containerfile)[^/]*$/",
+        "/\\.dockerfile$/",
+        "/\\.(sh|bash)$/"
       ],
       "matchStrings": [
         "#\\s*renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)(?: versioning=(?<versioning>\\S+))?\\s*\\n[^\\n=:]+[=:]\\s*['\"]?v?(?<currentValue>\\d[\\w.+-]*)['\"]?"
       ],
-      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}"
+      "versioningTemplate": "{{#if versioning}}{{{versioning}}}{{else}}semver-coerced{{/if}}",
+      "depTypeTemplate": "annotated-pin",
+      "extractVersionTemplate": "^v?(?<version>.+)$"
+    },
+    {
+      "customType": "regex",
+      "description": [
+        "Annotated commit pins: a comment line `# renovate: datasource=<git-refs|github-tags> depName=<url-or-owner/repo> branch=<branch>` (or `tag=<tag>`) directly above the line holding the pinned 40-hex commit, such as `ARG TOOL_COMMIT=<sha>` in a Dockerfile or `revision=<sha>` in a restore script. Branch pins use exact versioning so only their digest updates. Tag pins can update the tag and its commit. Use it for `git clone` + `git checkout <sha>` of a third-party source that has no release artifact."
+      ],
+      "managerFilePatterns": [
+        "/(^|/)[^/]*\\.env$/",
+        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/(^|/)(Dockerfile|Containerfile)[^/]*$/",
+        "/\\.dockerfile$/",
+        "/\\.(sh|bash)$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) (?:(?<branch>branch)|tag)=(?<currentValue>\\S+)\\s*\\n[^\\n]*?\\b(?<currentDigest>[0-9a-f]{40})\\b"
+      ],
+      "versioningTemplate": "{{#if branch}}exact{{else}}semver-coerced{{/if}}",
+      "depTypeTemplate": "annotated-pin"
+    },
+    {
+      "customType": "regex",
+      "description": [
+        "Annotated download pins with a hash: a comment line `# renovate-sha256: datasource=github-release-attachments depName=<owner/repo>` directly above two lines, the version, written as the exact release tag (KEY=v1.2.3 or KEY: v1.2.3; the attachments datasource looks the release up by tag, so strip a leading v in the URL with ${KEY#v} where the asset name needs it) and then the 64-hex sha256 of the one release asset the file downloads. Renovate moves both together: the attachments datasource finds the asset matching the current hash and pins the same asset's hash in the new release. The hash stays pinned in the repository and the download is checked against it (`echo \"$TOOL_SHA256  file\" | sha256sum --check --strict`); never verify against a checksum file fetched from the same release, which whoever can replace the asset can replace too. Pins of several assets (one per architecture) get one block each."
+      ],
+      "managerFilePatterns": [
+        "/(^|/)[^/]*\\.env$/",
+        "/(^|/)\\.github/workflows/[^/]+\\.ya?ml$/",
+        "/(^|/)(Dockerfile|Containerfile)[^/]*$/",
+        "/\\.dockerfile$/",
+        "/\\.(sh|bash)$/"
+      ],
+      "matchStrings": [
+        "#\\s*renovate-sha256: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+)\\s*\\n[^\\n=:]+[=:]\\s*['\"]?(?<currentValue>v?\\d[\\w.+-]*)['\"]?\\s*\\n[^\\n=:]+[=:]\\s*['\"]?(?<currentDigest>[0-9a-f]{64})['\"]?"
+      ],
+      "versioningTemplate": "semver-coerced",
+      "depTypeTemplate": "annotated-pin"
     }
   ],
   "packageRules": [
@@ -80,6 +122,12 @@
       "groupSlug": "all-minor-patch",
       "automerge": true,
       "automergeType": "pr"
+    },
+    {
+      "description": "Annotated pins (the annotated customManagers above) open their own PRs instead of joining the grouped non-major PR. Many sit beside a hand-pinned sha256 or a patch that Renovate cannot update, so their PR fails until an agent finishes it, and a failing grouped PR would hold back every other compatible update in the repository. A pin that passes CI still automerges.",
+      "matchDepTypes": ["annotated-pin"],
+      "groupName": null,
+      "groupSlug": null
     },
     {
       "description": "Major updates are never merged unattended, whichever bot authors the PR: they open as DRAFT pull requests with auto-merge off. Every member repo's agent-automerge-reusable.yml treats a bot login as auto-mergeable the moment a non-draft PR is opened, and it deliberately leaves drafts alone (draft is the fleet's parked state), so draftPR is the guard. Kept when self-hosted Renovate was reverted (2026-09-21): it protects the hosted-app repos too -- without it the 2026-09-20 mariadb 12->13 bump would have auto-merged on green without the MARIADB_AUTO_UPGRADE fix its data directory needed. Deliberately no status:needs-human label: that label means the maintainer must act, and a major upgrade is agent work.",
