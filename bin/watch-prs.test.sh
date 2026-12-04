@@ -17,44 +17,54 @@ case "$*" in
     echo 'owner/repo'
     ;;
   'repo view other/name --json owner,name --jq .owner.login + "/" + .name') echo 'other/name' ;;
-  *'pr view 123 --json state,mergeStateStatus,autoMergeRequest'*)
-    case "$SCENARIO" in
-      pending|steady)
-        if [ "$SCENARIO" = steady ] || [ ! -e "$GH_STATE_FILE" ]; then
-          printf 'OPEN\tBLOCKED\ttrue\n'
-          : >"$GH_STATE_FILE"
-        else
-          printf 'MERGED\tCLEAN\ttrue\n'
-        fi
-        ;;
-      reread-error)
-        count=$(cat "$GH_STATE_FILE" 2>/dev/null || echo 0)
-        echo "$((count + 1))" >"$GH_STATE_FILE"
-        case "$count" in
-          0) printf 'OPEN\tBLOCKED\ttrue\n' ;;
-          1) exit 1 ;;
-          *) printf 'MERGED\tCLEAN\ttrue\n' ;;
-        esac
-        ;;
-      failed|unresolved) printf 'OPEN\tBLOCKED\ttrue\n' ;;
-      dirty) printf 'OPEN\tDIRTY\ttrue\n' ;;
-      unarmed) printf 'OPEN\tBLOCKED\tfalse\n' ;;
-      *) echo "unexpected scenario: $SCENARIO" >&2; exit 1 ;;
-    esac
-    ;;
-  *'pr checks 123 --required --json name,bucket'*)
-    case "$SCENARIO" in
-      pending|steady|reread-error) echo '[{"name":"Verify","bucket":"pending"}]' ;;
-      failed) echo '[{"name":"Verify Required","bucket":"fail"}]' ;;
-      unresolved|unarmed) echo '[{"name":"Verify","bucket":"pass"}]' ;;
-      *) echo '[]' ;;
-    esac
-    ;;
-  'api graphql'*) echo '1' ;;
   *) echo "unexpected gh invocation: $*" >&2; exit 1 ;;
 esac
 EOF
 chmod +x "$tmp/gh"
+
+# The watcher classifies through repo-pr-status; fake its --json output.
+cat >"$tmp/repo-pr-status" <<'EOF'
+#!/usr/bin/env bash
+printf 'pr-status %s\n' "$*" >>"$GH_CALLS_FILE"
+case "$*" in
+  *' 123') ;;
+  *) echo "unexpected repo-pr-status invocation: $*" >&2; exit 64 ;;
+esac
+pr() { # state mergeState autoMerge failed-json pending threads
+  printf '{"pr":123,"state":"%s","mergeState":"%s","autoMerge":%s,"requiredChecks":{"failed":%s,"pending":%s},"unresolvedThreads":%s}\n' "$@"
+}
+case "$SCENARIO" in
+  pending|steady)
+    if [ "$SCENARIO" = steady ] || [ ! -e "$GH_STATE_FILE" ]; then
+      pr waiting BLOCKED '"SQUASH"' '[]' 1 0
+      : >"$GH_STATE_FILE"
+    else
+      pr merged CLEAN '"SQUASH"' '[]' 0 0
+    fi
+    ;;
+  reread-error)
+    count=$(cat "$GH_STATE_FILE" 2>/dev/null || echo 0)
+    echo "$((count + 1))" >"$GH_STATE_FILE"
+    case "$count" in
+      0) pr waiting BLOCKED '"SQUASH"' '[]' 1 0 ;;
+      1) echo '{"state":"indeterminate","error":"gh api graphql failed"}'; exit 3 ;;
+      *) pr merged CLEAN '"SQUASH"' '[]' 0 0 ;;
+    esac
+    ;;
+  failed) pr blocked BLOCKED '"SQUASH"' '["Verify Required"]' 0 0; exit 2 ;;
+  unresolved) pr blocked BLOCKED '"SQUASH"' '[]' 0 1; exit 2 ;;
+  dirty) pr blocked DIRTY '"SQUASH"' '[]' 0 0; exit 2 ;;
+  unarmed) pr blocked BLOCKED null '[]' 0 0; exit 2 ;;
+  *) echo "unexpected scenario: $SCENARIO" >&2; exit 1 ;;
+esac
+EOF
+chmod +x "$tmp/repo-pr-status"
+
+# Run a copy outside the package so the script resolves repo-pr-status from
+# PATH (the installed-command case) instead of the package's bin/pr-status.mjs.
+watch="$tmp/layout/plugins/repo-tools/scripts/repo-watch-prs.sh"
+mkdir -p "$(dirname "$watch")"
+cp "$root/plugins/repo-tools/scripts/repo-watch-prs.sh" "$watch"
 
 # A fake lcars on PATH: LCARS_SCENARIO=ok accepts the subscription, anything
 # else refuses it the way an absent delivery agent does.
@@ -79,7 +89,7 @@ run_watch() {
   set +e
   output=$(SCENARIO="$scenario" GH_STATE_FILE="$tmp/state" GH_CALLS_FILE="$tmp/calls" \
     LCARS_SCENARIO="${LCARS_SCENARIO:-down}" LCARS_CALLS_FILE="$tmp/lcars-calls" \
-    PATH="${WATCH_PATH:-$tmp:$PATH}" timeout 3 "$root/bin/watch-prs.sh" --interval 0 "$@" 123 2>&1)
+    PATH="${WATCH_PATH:-$tmp:$PATH}" timeout 3 "$watch" --interval 0 "$@" 123 2>&1)
   status=$?
   set -e
 }
@@ -104,7 +114,7 @@ grep -F 'PR #123: SUBSCRIBED 5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f github:pr:owner/re
 grep -F 'End your turn now' <<<"$output"
 grep -Fqx 'VERDICT SUBSCRIBED 123' <<<"$output"
 [ "$(cat "$tmp/lcars-calls")" = 'session subscribe github:pr:owner/repo#123 --kinds review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished --until merged --json' ]
-[ "$(grep -c '^pr view ' "$tmp/calls")" -eq 2 ]
+[ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 2 ]
 ! grep -F 'MERGED' <<<"$output" || { echo 'subscribe path must not keep polling' >&2; exit 1; }
 echo 'watch-prs subscribe-first test passed'
 
@@ -127,7 +137,7 @@ echo 'watch-prs failed registration snapshot test passed'
 LCARS_SCENARIO=usage run_watch steady
 [ "$status" -eq 1 ]
 grep -F 'Subscription usage error' <<<"$output"
-[ "$(grep -c '^pr view ' "$tmp/calls")" -eq 1 ]
+[ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 1 ]
 echo 'watch-prs usage-error test passed'
 
 
@@ -149,6 +159,7 @@ echo 'watch-prs --poll test passed'
 nolcars="$tmp/nolcars"
 mkdir -p "$nolcars"
 ln -s "$tmp/gh" "$nolcars/gh"
+ln -s "$tmp/repo-pr-status" "$nolcars/repo-pr-status"
 path_without_lcars="$nolcars"
 IFS=: read -r -a path_dirs <<<"$PATH"
 for dir in "${path_dirs[@]}"; do
@@ -191,14 +202,14 @@ echo 'watch-prs unarmed-auto-merge test passed'
 run_watch pending --repo other/name
 [ "$status" -eq 0 ]
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
-grep -q '^pr ' "$tmp/calls"
-[ -z "$(grep '^pr ' "$tmp/calls" | grep -vF -- '--repo other/name')" ]
+grep -q '^pr-status ' "$tmp/calls"
+[ -z "$(grep '^pr-status ' "$tmp/calls" | grep -vF -- '--repo other/name')" ]
 echo 'watch-prs explicit-repo test passed'
 
 run_watch norepo
 [ "$status" -eq 1 ]
 grep -F 'pass --repo <owner/name>' <<<"$output"
-[ "$(grep -c '^pr ' "$tmp/calls")" -eq 0 ]
+[ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 0 ]
 echo 'watch-prs unresolvable-repo test passed'
 
 # Review completion belongs to the requested round, even when older rounds
