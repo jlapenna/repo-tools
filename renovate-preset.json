@@ -136,7 +136,7 @@
       "automerge": false
     },
     {
-      "description": "Update compatible first-party Copier scaffolds in their own ready PRs and merge through required checks. It uses the hosted Copier manager without trusted template tasks.",
+      "description": "Update compatible first-party Copier scaffolds in their own ready PRs and merge through required checks. Give each target version its own branch so Renovate creates and arms a fresh PR instead of reopening an auto-closed PR for an earlier tag (jlapenna/x1c#108).",
       "matchManagers": ["copier"],
       "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": [
@@ -145,6 +145,7 @@
       ],
       "groupName": "service template",
       "groupSlug": "service-template",
+      "additionalBranchPrefix": "{{newVersion}}-",
       "minimumReleaseAge": "0 days",
       "draftPR": false,
       "automerge": true,
