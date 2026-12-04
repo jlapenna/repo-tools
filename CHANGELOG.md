@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.17.2](https://github.com/jlapenna/repo-tools/compare/v4.17.1...v4.17.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @agentclientprotocol/sdk to v2.12.1 ([#322](https://github.com/jlapenna/repo-tools/issues/322)) ([9c0865d](https://github.com/jlapenna/repo-tools/commit/9c0865d589c3f80a9f65d21b353716f27a2f0ec1))
+
 ## [4.17.1](https://github.com/jlapenna/repo-tools/compare/v4.17.0...v4.17.1) (2026-12-04)
 
 
