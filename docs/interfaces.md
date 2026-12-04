@@ -29,6 +29,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | repo-scan-live-processes | [bin/scan-live-processes.sh](../bin/scan-live-processes.sh) |
 | repo-set-tmux-task-title | [plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs](../plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs) |
 | repo-skill-evals | [bin/skill-evals.mjs](../bin/skill-evals.mjs) |
+| repo-skill-evals-job | [bin/skill-evals-job.mjs](../bin/skill-evals-job.mjs) |
 | repo-sweep-worktrees | [bin/sweep-worktrees.sh](../bin/sweep-worktrees.sh) |
 | repo-watch-prs | [plugins/repo-tools/scripts/repo-watch-prs.sh](../plugins/repo-tools/scripts/repo-watch-prs.sh) |
 
