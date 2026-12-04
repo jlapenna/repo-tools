@@ -2,6 +2,7 @@ name: Verify
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, edited]
   push:
     branches: [main]
 
@@ -19,19 +20,45 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # The pull_request merge commit plus its first parent (the base tip),
-          # for the plugin-version check below.
           fetch-depth: 2
+      - name: Check the default squash subject
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          subject="$PR_TITLE"
+          if [[ "$PR_COMMITS" == 1 ]]; then
+            subject=$(git log -1 --format=%s HEAD^2)
+          fi
+          if ! [[ "$subject" =~ ^[a-z]+(\([^()]+\))?!?:[[:space:]]+[^[:space:]] ]]; then
+            echo 'Use a conventional commit subject for a single-commit PR or a conventional title for a multi-commit PR.'
+            exit 1
+          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 26.14.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Plugin version does not decrease
-        # A rebased release commit can become a downgrade of main's version.
+      - name: Check release versions against the PR base
         if: github.event_name == 'pull_request'
-        run: node scripts/release.mjs --check-base HEAD^1
+        run: |
+          base=$(git show HEAD^1:package.json | jq -er .version)
+          candidate=$(jq -er .version package.json)
+          required_range=">=$base"
+          if [[ "$GITHUB_HEAD_REF" == release-please--branches--* ]]; then
+            required_range=">$base"
+          fi
+          pnpm exec semver --include-prerelease --range "$required_range" -- "$candidate" || {
+            echo "Package version $candidate must satisfy $required_range"
+            exit 1
+          }
+          jq -e --arg v "$candidate" '.["."] == $v' .release-please-manifest.json
+          jq -e --arg v "$candidate" '.metadata.version == $v' .claude-plugin/marketplace.json
+          for manifest in plugins/repo-tools/{plugin.json,.claude-plugin/plugin.json,.codex-plugin/plugin.json}; do
+            jq -e --arg v "$candidate" '.version == $v' "$manifest"
+          done
       - name: Install native archive transport for integration tests
         run: sudo apt-get update -qq && sudo apt-get install -y rclone
       - run: pnpm test

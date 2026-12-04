@@ -1,0 +1,49 @@
+name: Release
+
+# release-please owns the version. Each push to main updates one release PR
+# that bumps package.json, the marketplace and the three plugin manifests from
+# the conventional-commit titles merged since the last release. Merging that PR
+# creates the `vX.Y.Z` tag and GitHub release that consumers pin: Renovate's npm
+# and pre-commit managers only look up git dependencies by tag.
+#
+# The token comes from the agent-lcars App, not GITHUB_TOKEN: a PR opened with
+# GITHUB_TOKEN never triggers workflows, so the required `verify` check would
+# never run on it.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    if: github.ref == 'refs/heads/main'
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.AGENT_LCARS_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+      - uses: googleapis/release-please-action@v5
+        id: release
+        with:
+          token: ${{ steps.app-token.outputs.token }}
+      - name: Merge the release PR once checks and review pass
+        if: steps.release.outputs.pr
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ fromJSON(steps.release.outputs.pr || '{}').number }}
+        run: gh pr merge "$PR" --auto --squash --repo "$GITHUB_REPOSITORY"

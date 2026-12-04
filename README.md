@@ -362,21 +362,26 @@ fi
 
 ## Releasing
 
-`pnpm release <version>` bumps the version across every published
-manifest — `package.json`, `.claude-plugin/marketplace.json`,
-`plugins/repo-tools/plugin.json`, `plugins/repo-tools/.claude-plugin/plugin.json`,
-and `plugins/repo-tools/.codex-plugin/plugin.json` — in one atomic step and
-commits the result. It validates all five files before writing any of
-them, so a missing file or malformed version leaves the release untouched
-rather than half-applied. It refuses a version that is not strictly greater
-(by semver precedence) than the current one, and refuses manifests that
-disagree with each other. CI applies the same non-decreasing check to every
-pull request against its base, catching a release that became a downgrade
-after a rebase. Run it from a feature worktree, then push and open
-a PR as usual; it does not push or open the PR itself. When the version
-change lands on `main`, the `Release tag` workflow tags that commit `vX.Y.Z`;
-that tag is what consumers pin and what Renovate offers them. A change merged
-without a release reaches consumers only with the next release.
+[release-please](https://github.com/googleapis/release-please) owns the
+version (`release-please-config.json`, `.release-please-manifest.json`). Each
+push to `main` updates one release PR that bumps `package.json`,
+`.claude-plugin/marketplace.json` and the three plugin manifests together,
+derived from the squash commit subjects on `main` since the last release
+(`fix:` is a patch, `feat:` a minor, `!` a major). The release workflow arms
+auto-merge on that PR; once it merges, release-please tags the commit
+`vX.Y.Z` and publishes the GitHub release. That tag is what consumers pin and
+what Renovate offers them.
+
+The release job runs on `main` using the `release` GitHub Environment. Its
+deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY`
+in that environment and set the repository variable `AGENT_LCARS_CLIENT_ID`. The
+job requests a repository token with write access to contents, issues and pull requests.
+
+Let release-please update the version fields. For a single-commit PR, give the
+commit a conventional subject such as `fix: handle a missing cache`. For a
+multi-commit PR, give the PR a conventional title. GitHub uses that text as the
+default squash subject. The required `verify` check validates the default.
+Keep the conventional subject if you edit the squash message during merge.
 
 ## Pre-commit worktree guard
 
