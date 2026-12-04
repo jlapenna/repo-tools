@@ -1,0 +1,76 @@
+---
+name: service-repo
+description: Joe's convention for any repository whose code runs as a service (a web app, API, worker, scheduled sync or bot) deployed in Homelab. Use when creating a new service repo, adding a service to an existing repo, reviewing one, or changing how one builds, publishes, deploys, authenticates, stores state, schedules work or is monitored. Load it before choosing a deploy method, writing a Dockerfile, CI or publish workflow, a health endpoint, systemd unit, timer or install script.
+---
+
+# Service repo convention
+
+Every repo that runs as a service meets this convention from its first
+deploy. The reasons and the per-repo audit are in the
+[Service repo conventions](https://outline.lan.jlapenna.net/doc/service-repo-conventions-KAiTr62j2d)
+doc; the Homelab-side procedure is Homelab's
+[golden path](https://github.com/jlapenna/homelab/blob/main/docs/services.md#golden-path-for-a-service-from-its-own-repository).
+Read the golden path before touching Homelab.
+
+## In the service repo
+
+1. **Container image.** A `Dockerfile` that runs as a non-root uid, works with
+   a read-only root filesystem, writes only to its state mount and `/tmp`, and
+   takes `SOURCE_REVISION` as a build argument exposed as the running commit
+   and the OCI revision label.
+2. **Health and metrics.** `GET /healthz` returns `{"ok": true, "commit": "<full sha>"}`;
+   Homelab accepts a deploy only when that commit matches the image. Serve
+   Prometheus `/metrics` (with a `build_info{commit}` series) and follow
+   Homelab's [service observability contract](https://github.com/jlapenna/homelab/blob/main/docs/observability.md#service-observability-contract).
+3. **API and network.** Listen on loopback by default; Caddy fronts it. Put a
+   bearer token on `/api/`, read from the environment or a mounted file that
+   Homelab renders from its vault. Never call `secrets get` at runtime, never
+   use Joe's personal logins, SSH keys or browser cookies.
+4. **Scheduled work runs in the app**, not in host timers or cron, with
+   `POST /api/sync` for an on-demand run. Report each scope with the shared
+   outcomes `success`, `reauth_required`, `failed`, `in_progress`, plus a
+   last-success timestamp and the expected interval.
+5. **Upstream sign-in.** A service with its own login exposes
+   `GET /api/session` and verifies a replacement before using it. Codes and
+   credentials reach it through `secrets pass` and standard input, never argv
+   or chat.
+6. **State** lives in one folder mounted into the container, owner-only
+   (`0700` dir, `0600` files).
+7. **CI and publishing.** Start with the
+   [service template](https://github.com/jlapenna/service-template). Keep the
+   service's CI commands and required check names in the repository. Its
+   `publish.yml` uses the shared publisher after successful CI on `main`,
+   on the repo's own `<repo>-publish` lane. The publisher calls
+   `/etc/homelab-runner-hooks/service-image-publisher.sh --image <ns>/<name>`
+   and requests Homelab's `service-deploy.yml` for the target. Add a Renovate
+   rule for the base image that respects the repo's pinned toolchain.
+8. **Docs.** Keep a README and an `AGENTS.md` with `CLAUDE.md` pointing to it.
+   The [service template](https://github.com/jlapenna/service-template)
+   supplies the service convention section in `AGENTS.md` so LCARS workers
+   can find this skill. Keep the repository's own instructions around that
+   section. Pin the runtime version once and share it across CI, the image
+   and production.
+9. **No host install paths.** No `install-service` scripts, systemd units,
+   rendered env files or anything that runs from a development checkout.
+
+## In Homelab (through Homelab PRs, per its golden path)
+
+Registry publisher and `<repo>-publish` ARC lane, vault entries, the shared
+`service_container` deploy, Caddy route, scrape, alerts, dashboard, backup
+selection and LCARS enrollment. Rules learned the hard way:
+
+- Publish and verify the first image in `docker-registry.lan.jlapenna.net`
+  before merging any deploy that pulls it (homelab#4078 blocked every
+  reconcile).
+- Use the shared `service_container` role as is. Do not add per-service
+  recovery units, locks or deadlines (homelab#4118 took 19 review rounds).
+- A cutover is done only after the deployed commit, scrape, alerts, Grafana,
+  Loki and a real backup snapshot containing the state are verified.
+
+## References
+
+Copy from the closest existing service rather than inventing structure:
+filament (scheduled job, full publish-then-deploy workflow), labels (small
+container API), messages-control (Node, browser automation), ebayclaw (two
+processes from one image, MCP over HTTP), bambu-service (upstream sign-in),
+sync-padd (CI and docs).
