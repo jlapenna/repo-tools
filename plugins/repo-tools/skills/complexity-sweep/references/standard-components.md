@@ -36,6 +36,19 @@ problem that the repository must test, secure and keep current. Common shapes:
   provider or declarative API can own.
 - **Per-repository copies of shared workflows or scaffolding** that a reusable
   workflow, template or generator with a check mode can own.
+- **Shelling out from configuration management** (`command:` or `shell:`
+  running `docker`, `kubectl`, `systemctl`, `getent`, `cat`) where an
+  installed module does the same thing idempotently.
+- **Hand-written metric exposition** inside a service instead of the
+  language's official Prometheus client.
+- **Hand-written log shippers** (tail, rotate, batch, push) where the existing
+  log agent has a file source and sink.
+- **Per-rule suppression joins** repeated across alert rules where the alert
+  router's inhibition or silences own maintenance suppression.
+- **Regex edits of tracked configuration** to register targets or hosts where
+  the consumer supports file- or inventory-based discovery.
+- **Vendored binaries and upstream `install.sh` runs** where a package
+  repository or a dependency-bot-managed pinned release exists.
 
 Name-pattern and content scan for leads:
 
@@ -84,7 +97,9 @@ emitters for backup and maintenance jobs replaced by service-manager unit
 metrics and the backup tool's own Prometheus output; readiness loops replaced
 by `docker compose up --wait`; a hand-written registry client replaced by
 `crane`; per-repository publish workflows replaced by one reusable workflow
-with a generator check mode.
+with a generator check mode; dozens of `command: kubectl`/`docker` tasks
+mapped to configuration-management modules, with the new collection's
+dependency cost recorded as an adoption decision rather than assumed.
 
 ## Change and verify
 
