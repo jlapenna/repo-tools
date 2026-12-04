@@ -12,6 +12,19 @@ doc; the Homelab-side procedure is Homelab's
 [golden path](https://github.com/jlapenna/homelab/blob/main/docs/services.md#golden-path-for-a-service-from-its-own-repository).
 Read the golden path before touching Homelab.
 
+## Build on standard components
+
+A service repo writes its own application logic and nothing else. For
+metrics, readiness, locks, scheduling, secrets, image publishing, backups,
+third-party configuration and repository scaffolding, use the component that
+owns the concern in Homelab's
+[Standard components](https://github.com/jlapenna/homelab/blob/main/ARCHITECTURE.md#standard-components)
+table, configured the documented way. If no row fits, check the upstream
+tool's official documentation for the version you run before writing code.
+Do not hand-roll textfile metric emitters, poll or wait loops, lock files,
+secret-rendering scripts, copied installers, API clients a maintained SDK
+covers, or per-repo copies of a shared workflow.
+
 ## In the service repo
 
 1. **Container image.** A `Dockerfile` that runs as a non-root uid, works with
