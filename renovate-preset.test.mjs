@@ -285,20 +285,26 @@ test("annotated commit pins track a branch head or a tag's commit", () => {
   const commits = preset.customManagers[1];
   const pattern = new RegExp(commits.matchStrings[0]);
   const branch = pattern.exec(
-    "# renovate: datasource=git-refs depName=https://github.com/earthtojake/text-to-cad branch=main\nrevision=7b675ccb1edec68a2fb228043d8fb9772ff93094\n",
+    "# renovate: datasource=git-refs depName=https://github.com/redis/redis branch=7.2\nrevision=7b675ccb1edec68a2fb228043d8fb9772ff93094\n",
   );
   assert.equal(branch?.groups.datasource, "git-refs");
   assert.equal(
     branch?.groups.depName,
-    "https://github.com/earthtojake/text-to-cad",
+    "https://github.com/redis/redis",
   );
-  assert.equal(branch?.groups.currentValue, "main");
+  assert.equal(branch?.groups.currentValue, "7.2");
   assert.equal(
     branch?.groups.currentDigest,
     "7b675ccb1edec68a2fb228043d8fb9772ff93094",
   );
   const tag = pattern.exec(
     "# renovate: datasource=github-tags depName=voska/bambu tag=v0.3.0\nARG BAMBU_COMMIT=fb87bfaee870d4d9b05262fc386a644b7c395c5c\n",
+  );
+  assert.equal(branch?.groups.branch, "branch");
+  assert.equal(tag?.groups.branch, undefined);
+  assert.equal(
+    commits.versioningTemplate,
+    "{{#if branch}}exact{{else}}semver-coerced{{/if}}",
   );
   assert.equal(tag?.groups.currentValue, "v0.3.0");
   assert.equal(

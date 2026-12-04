@@ -100,15 +100,21 @@ trusted production state or physical hardware, read
   `ARG TOOL_VERSION=1.2.3`, or `# renovate: datasource=git-refs
   depName=https://github.com/owner/repo branch=main` (or
   `datasource=github-tags depName=owner/repo tag=v1.2.3`) above
-  `ARG TOOL_COMMIT=<40-hex>`. A downloaded release asset keeps its sha256
+  `ARG TOOL_COMMIT=<40-hex>`. A branch pin only updates the commit. A tag
+  pin can also advance the tag. A downloaded release asset keeps its sha256
   pinned in the repository, checked with `sha256sum --check --strict`; never
   verify against a checksum file fetched from the same release. Put
   `# renovate-sha256: datasource=github-release-attachments depName=owner/repo`
   above the exact release tag (`TOOL_VERSION=v1.2.3`) and the hash
-  (`TOOL_SHA256=<64-hex>`) so Renovate moves both. Each such pin gets its own
-  PR. When a pin sits beside a hash or a patch that Renovate cannot update,
-  finish that PR by updating them; do not drop the check. Never annotate
-  first-party (jlapenna, supersprinklesracing) software.
+  (`TOOL_SHA256=<64-hex>`) so Renovate can update both. Renovate may obtain
+  the new hash from upstream release metadata or its checksum manifest, so
+  adopting a new release still trusts upstream. If Renovate cannot identify
+  the prior asset, it may update only the tag. The pinned checksum check
+  catches a stale hash. Annotated pins stay out of the fleet's non-major
+  group, though pins for the same dependency and release line can share a PR.
+  If a pin update needs a new hash or patch, update it in that PR and keep
+  the check. Never annotate first-party (jlapenna, supersprinklesracing)
+  software.
 - **Delete redundant version assertions:** Never add or synchronize hardcoded
   exact `x.y.z` tool-version assertions (such as
   `node -p 'process.versions.node' = 26.13.1` or

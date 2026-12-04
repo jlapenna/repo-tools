@@ -80,7 +80,7 @@
     {
       "customType": "regex",
       "description": [
-        "Annotated commit pins: a comment line `# renovate: datasource=<git-refs|github-tags> depName=<url-or-owner/repo> branch=<branch>` (or `tag=<tag>`) directly above the line holding the pinned 40-hex commit, such as `ARG TOOL_COMMIT=<sha>` in a Dockerfile or `revision=<sha>` in a restore script. Renovate keeps the commit at the head of that branch, or at the commit of a newer tag and rewrites tag= with it. Use it for `git clone` + `git checkout <sha>` of a third-party source that has no release artifact."
+        "Annotated commit pins: a comment line `# renovate: datasource=<git-refs|github-tags> depName=<url-or-owner/repo> branch=<branch>` (or `tag=<tag>`) directly above the line holding the pinned 40-hex commit, such as `ARG TOOL_COMMIT=<sha>` in a Dockerfile or `revision=<sha>` in a restore script. Branch pins use exact versioning so only their digest updates. Tag pins can update the tag and its commit. Use it for `git clone` + `git checkout <sha>` of a third-party source that has no release artifact."
       ],
       "managerFilePatterns": [
         "/(^|/)[^/]*\\.env$/",
@@ -90,8 +90,9 @@
         "/\\.(sh|bash)$/"
       ],
       "matchStrings": [
-        "#\\s*renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) (?:branch|tag)=(?<currentValue>\\S+)\\s*\\n[^\\n]*?\\b(?<currentDigest>[0-9a-f]{40})\\b"
+        "#\\s*renovate: datasource=(?<datasource>[a-z-]+) depName=(?<depName>\\S+) (?:(?<branch>branch)|tag)=(?<currentValue>\\S+)\\s*\\n[^\\n]*?\\b(?<currentDigest>[0-9a-f]{40})\\b"
       ],
+      "versioningTemplate": "{{#if branch}}exact{{else}}semver-coerced{{/if}}",
       "depTypeTemplate": "annotated-pin"
     },
     {
