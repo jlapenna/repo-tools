@@ -17,9 +17,9 @@
     "repo-check-dependencies": "bin/check-dependencies.sh",
     "repo-nx": "bin/nx.sh",
     "repo-safe-remove-worktree": "bin/safe-remove-worktree.sh",
-    "repo-watch-prs": "bin/watch-prs.sh",
+    "repo-watch-prs": "plugins/repo-tools/scripts/repo-watch-prs.sh",
     "repo-pr-status": "bin/pr-status.mjs",
-    "repo-set-tmux-task-title": "bin/set-tmux-task-title.mjs",
+    "repo-set-tmux-task-title": "plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs",
     "repo-scan-live-processes": "bin/scan-live-processes.sh",
     "repo-sweep-worktrees": "bin/sweep-worktrees.sh",
     "repo-prune-merged-worktrees": "bin/prune-merged-worktrees.sh",
@@ -32,8 +32,8 @@
     "repo-restore-worktree": "bin/restore-worktree.sh",
     "repo-skill-evals": "bin/skill-evals.mjs",
     "repo-eval-history": "bin/eval-history.mjs",
-    "repo-autonomous-work-hook": "bin/autonomous-work-hook.mjs",
-    "repo-hindsight-dream": "bin/hindsight-dream.mjs"
+    "repo-autonomous-work-hook": "plugins/repo-tools/scripts/repo-autonomous-work-hook.mjs",
+    "repo-hindsight-dream": "plugins/repo-tools/scripts/repo-hindsight-dream.mjs"
   },
   "exports": {
     "./eslint": "./eslint/index.mjs"
