@@ -24,6 +24,8 @@ concurrency:
 
 jobs:
   release-please:
+    if: github.ref == 'refs/heads/main'
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -31,7 +33,10 @@ jobs:
         id: app-token
         with:
           client-id: ${{ vars.AGENT_LCARS_CLIENT_ID }}
-          private-key: ${{ secrets.AGENT_LCARS_PRIVATE_KEY }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
       - uses: googleapis/release-please-action@v5
         id: release
         with:
@@ -40,5 +45,5 @@ jobs:
         if: steps.release.outputs.pr
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
-          PR: ${{ fromJSON(steps.release.outputs.pr).number }}
+          PR: ${{ fromJSON(steps.release.outputs.pr || '{}').number }}
         run: gh pr merge "$PR" --auto --squash --repo "$GITHUB_REPOSITORY"

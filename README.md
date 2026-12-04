@@ -368,6 +368,11 @@ auto-merge on that PR; once it merges, release-please tags the commit
 `vX.Y.Z` and publishes the GitHub release. That tag is what consumers pin and
 what Renovate offers them.
 
+The release job runs on `main` using the `release` GitHub Environment. Its
+deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY`
+in that environment and set the repository variable `AGENT_LCARS_CLIENT_ID`. The
+job requests a repository token with write access to contents, issues and pull requests.
+
 Do not edit the version fields by hand, and give every PR a conventional
 title: GitHub squash-merges with the PR title, and a title release-please
 cannot parse releases nothing.
