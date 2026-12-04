@@ -46,8 +46,12 @@ jobs:
         run: |
           base=$(git show HEAD^1:package.json | jq -er .version)
           candidate=$(jq -er .version package.json)
-          pnpm exec semver --include-prerelease --range ">=$base" -- "$candidate" || {
-            echo "Package version $candidate must be at least $base"
+          required_range=">=$base"
+          if [[ "$GITHUB_HEAD_REF" == release-please--branches--* ]]; then
+            required_range=">$base"
+          fi
+          pnpm exec semver --include-prerelease --range "$required_range" -- "$candidate" || {
+            echo "Package version $candidate must satisfy $required_range"
             exit 1
           }
           jq -e --arg v "$candidate" '.["."] == $v' .release-please-manifest.json
