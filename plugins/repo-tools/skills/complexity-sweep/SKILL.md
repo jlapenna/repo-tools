@@ -1,12 +1,12 @@
 ---
 name: complexity-sweep
-description: Analyze one repository or the active fleet for unnecessary complexity, retired legacy behaviors, and obsolete diagnostic machinery; rank evidence-backed findings and implement verified cleanup when requested. Use for complexity, freshness, simplification or cleanup sweeps; removing deprecated paths, shims, workarounds or completed migrations; retiring probes, evidence dumps, canaries or shipped plans; and reviewing custom security machinery added only for safety. Supports one, several or all analysis lenses, including analysis-only requests. Not for feature redesign, dependency-update queues, general security hardening or fixing a live incident.
+description: Analyze one repository or the active fleet for unnecessary complexity, retired legacy behaviors, obsolete diagnostic machinery and hand-rolled infrastructure a standard component could replace; rank evidence-backed findings and implement verified cleanup when requested. Use for complexity, freshness, simplification or cleanup sweeps; removing deprecated paths, shims, workarounds or completed migrations; retiring probes, evidence dumps, canaries or shipped plans; replacing custom scripts, metric emitters, wait loops, locks, installers or secret rendering with standard tools; and reviewing custom security machinery added only for safety. Supports one, several or all analysis lenses, including analysis-only requests. Not for feature redesign, dependency-update queues, general security hardening or fixing a live incident.
 ---
 
 # Complexity sweep
 
 Reduce the concepts, independent implementations and maintenance steps needed
-to support current behavior. Use one entry point with three optional analysis
+to support current behavior. Use one entry point with four optional analysis
 lenses. Leave a repository unchanged when a proposed abstraction, deletion or
 rewrite would cost more than it removes. Age, naming and line count alone are
 never reasons to remove something.
@@ -22,11 +22,12 @@ request, then read only their references:
 | Complexity | duplication, needless layers, stale setup, conflicting policy owners | [Complexity candidates](references/candidates.md) |
 | Legacy | retired modes, outdated defaults, workarounds, shims, aliases, old formats, finished migrations | [Retirement evidence](references/retirement-evidence.md) |
 | Diagnostics | investigation leftovers, evidence dumps, one-off probes, settled canaries, shipped plans | [Diagnostic candidates](references/diagnostic-candidates.md) |
+| Standard components | hand-rolled infrastructure: metric emitters, wait loops, locks, copied installers, parsed tool output, protocol clients, secret rendering, copied workflows | [Standard-component candidates](references/standard-components.md) |
 
 - A focused request selects its named lens or lenses. Explicit exclusions
   remain excluded. Do not run unrelated analyses just because they are bundled.
 - A broad complexity, freshness or cleanup sweep without a narrower focus
-  selects all three. State the selected lenses and repository scope briefly;
+  selects all four. State the selected lenses and repository scope briefly;
   do not ask the user to choose when the request already determines them.
 - Distinguish permission to analyze from permission to change. Analysis verbs
   such as "audit", "review" or "find" alone authorize inspection and reporting
@@ -43,14 +44,16 @@ For multi-repository or separately assigned read-only audits, load
 Load [security purpose](references/security-purpose.md) only when a selected
 analysis encounters security, encryption, signing, key or token machinery, or
 questions a safety control. Its boundary evidence and independent review apply
-to security-purpose cuts across all three lenses.
+to security-purpose cuts across all lenses.
 
 Examples:
 
 - "Analyze legacy paths only; don't change anything" → legacy, report only.
 - "Find duplicated policy and obsolete probes" → complexity + diagnostics,
   report only.
-- "Clean up this repository across all three lenses" → all three, implement
+- "Which of these scripts could a standard tool replace?" → standard
+  components, report only.
+- "Clean up this repository across all four lenses" → all four, implement
   verified findings.
 
 Dependency-update queues belong to

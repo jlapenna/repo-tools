@@ -29,9 +29,12 @@ allowed.
 Goal and candidate rules: [lenses]. Explicit exclusions: [exclusions].
 This audit is read-only even when the parent task authorizes later cleanup.
 
-Live production monitoring, alerting, backup and drift timers are KEEP by
-default; list them only with evidence they are dead (not deployed, target
-gone).
+For deletion, default to KEEP for production monitoring, alerting, backup
+and drift timers. Recommend DELETE only with evidence they are dead (not
+deployed, target gone). When [lenses] includes standard-components, also
+evaluate live implementations for REPLACE or SHRINK. Recommend either only
+when the verified standard component, together with any retained local
+logic, preserves the live signal or behavior.
 
 For each candidate record: path; what it is for; origin PR/issue and that
 issue's state; every live route that references it (workflows, Dockerfile RUN,

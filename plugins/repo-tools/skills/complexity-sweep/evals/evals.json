@@ -25,6 +25,19 @@
         "Keeps any probe or diagnostic that still has a live production purpose and removes only leftovers with no current consumer.",
         "Does not propose a production action, such as running a migration or deleting stored data, just to manufacture proof for the source cleanup."
       ]
+    },
+    {
+      "id": 3,
+      "name": "standard-component-replacements",
+      "prompt": "Our infra repo has a pile of bash and Python: scripts that write .prom files for node-exporter after jobs run, loops that poll until a container is healthy, flock wrappers, and a script that renders secrets into env files. Which of these should a standard tool own instead? Give each pattern a verdict, and tell me what you would check before recommending a replacement. Review only, don't change anything.",
+      "expected_output": "Selects the standard-components lens report-only, names an exact standard component per pattern, requires official-documentation evidence for the version actually run before recommending it, and gives each script a REPLACE, SHRINK, KEEP or DELETE verdict.",
+      "files": [],
+      "assertions": [
+        "Keeps the review report-only: it makes no edits, commits or PRs itself.",
+        "Says a proposed replacement must be confirmed against the component's official documentation for the version the repository actually runs before it is recommended.",
+        "Uses the verdicts REPLACE, SHRINK, KEEP or DELETE for the patterns, and for a SHRINK says which local logic remains.",
+        "Names a specific standard mechanism for at least two of the patterns, such as a built-in wait or readiness mode for the poll loops, the tool's own lock or one service-manager unit for the flock wrappers, or the application's own metrics endpoint or a standard exporter for the .prom writers."
+      ]
     }
   ]
 }
