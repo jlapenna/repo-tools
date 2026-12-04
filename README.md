@@ -60,6 +60,15 @@ health checks.
   runner's. The `skill-evals` skill owns when and how to use it. Actual
   runs retain input snapshots, results and available traces in the private
   evaluation history, including failures.
+- `repo-skill-evals-job [--work DIR] [--shard I/N] [--history-remote REMOTE] [--history-rclone-config FILE] <repo-skill-evals options> [-- <runner options>]`
+  — the scheduled-job form of `repo-skill-evals`. It runs the evaluator at
+  most once per work directory (default `${TMPDIR:-/tmp}/skill-evals`),
+  passes `--baseline` when `baseline.json` is there, and publishes
+  `report/result.json` only after the evaluator exits with a graded status
+  (0, 1 or 2) and a report that matches it. A repeated call never evaluates
+  again; it exits 75 while the first invocation is unfinished or was
+  interrupted. `--shard I/N` scores one of N case-balanced skill groups.
+  Runner options default to `--ablation with-without --max-cost-usd 12 -j 2`.
 - `repo-eval-history begin|finish|record|find|show` — retain and search regular
   skill/model evaluations and optimization attempts, including rejected
   hypotheses. See [evaluation history](docs/evaluation-history.md) for the
@@ -99,11 +108,6 @@ health checks.
   reported as `locally-owned` with guidance; `--force` replaces it and re-pins
   an existing pre-commit entry. The rev defaults to `git ls-remote` of
   repo-tools `main`, resolved only when a pin is written.
-- `repo-adopt-agent-identity [<repo>] [--dry-run] [--force]` — give existing
-  linked worktrees the agent commit identity. Setting it at creation only
-  helps worktrees made afterwards, and a busy checkout can hold dozens that
-  predate it. Never touches the primary checkout, and leaves a worktree that
-  already carries a different identity alone unless forced.
 - `repo-github-app-token [--repo owner/name] [--json] [--refresh]` — mint a
   short-lived GitHub App installation token for one explicit automation
   boundary. Reads the App key on demand via
