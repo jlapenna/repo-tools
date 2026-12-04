@@ -117,6 +117,39 @@ test('merged PRs succeed and closed PRs need attention', () => {
   assert.deepEqual(closed.json.reasons, ['closed-unmerged']);
 });
 
+test('terminal state is conclusive even when checks or threads are incomplete', () => {
+  const merged = prBody({ state: 'MERGED' });
+  merged.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage = true;
+  const mergedResult = run(merged);
+  assert.equal(mergedResult.status, 0);
+  assert.equal(mergedResult.json.state, 'merged');
+  assert.equal(mergedResult.json.requiredChecks, null);
+  assert.match(run(merged, { args: ['7'] }).stdout, /required checks unavailable/);
+
+  const closed = prBody({
+    state: 'CLOSED',
+    commitOid: 'b'.repeat(40),
+    reviewThreads: { pageInfo: { hasNextPage: true }, nodes: [] },
+  });
+  const closedResult = run(closed);
+  assert.equal(closedResult.status, 2);
+  assert.equal(closedResult.json.state, 'closed');
+  assert.deepEqual(closedResult.json.reasons, ['closed-unmerged']);
+  assert.equal(closedResult.json.requiredChecks, null);
+  assert.equal(closedResult.json.unresolvedThreads, null);
+});
+
+test('open PRs with paginated checks or threads are indeterminate', () => {
+  const checks = prBody();
+  checks.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage = true;
+  const threads = prBody({ reviewThreads: { pageInfo: { hasNextPage: true }, nodes: [] } });
+  for (const body of [checks, threads]) {
+    const { status, json } = run(body);
+    assert.equal(status, 3);
+    assert.equal(json.state, 'indeterminate');
+  }
+});
+
 test('checks from a stale commit are indeterminate, not green', () => {
   const { status, json } = run(prBody({ commitOid: 'b'.repeat(40) }));
   assert.equal(status, 3);

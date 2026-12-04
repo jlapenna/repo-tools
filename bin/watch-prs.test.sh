@@ -17,6 +17,16 @@ case "$*" in
     echo 'owner/repo'
     ;;
   'repo view other/name --json owner,name --jq .owner.login + "/" + .name') echo 'other/name' ;;
+  api\ graphql*)
+    jq -nc --arg state "$SCENARIO" '{
+      data: {repository: {pullRequest: {
+        number: 123, state: $state, headRefOid: "abc",
+        mergeable: "UNKNOWN", mergeStateStatus: "UNKNOWN",
+        reviewThreads: {pageInfo: {hasNextPage: true}, nodes: []},
+        commits: {nodes: []}
+      }}}
+    }'
+    ;;
   *) echo "unexpected gh invocation: $*" >&2; exit 1 ;;
 esac
 EOF
@@ -211,6 +221,23 @@ run_watch norepo
 grep -F 'pass --repo <owner/name>' <<<"$output"
 [ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 0 ]
 echo 'watch-prs unresolvable-repo test passed'
+
+# Exercise the actual classifier in a plugin-only install with no npm bin
+# or repo-pr-status on PATH, including incomplete auxiliary evidence.
+plugin_only_path="$tmp/plugin-only-path"
+mkdir -p "$plugin_only_path"
+ln -s "$tmp/gh" "$plugin_only_path/gh"
+for dir in "${path_dirs[@]}"; do
+  [ -n "$dir" ] && [ ! -e "$dir/repo-pr-status" ] && plugin_only_path="$plugin_only_path:$dir"
+done
+cp "$root/plugins/repo-tools/scripts/repo-pr-status.mjs" "$(dirname "$watch")/"
+WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
+[ "$status" -eq 0 ]
+grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
+WATCH_PATH="$plugin_only_path" run_watch CLOSED --poll
+[ "$status" -eq 2 ]
+grep -Fqx 'VERDICT ATTENTION 123 closed-unmerged' <<<"$output"
+echo 'watch-prs plugin-only terminal-state test passed'
 
 # Review completion belongs to the requested round, even when older rounds
 # or another commenter post the same text and the PR check remains pending.

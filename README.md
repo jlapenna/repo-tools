@@ -151,7 +151,8 @@ health checks.
   host), it says why and polls as before. `--poll` skips the subscription:
   use it for a repository the LCARS GitHub App does not watch, or to catch
   conflicts and behind branches, which have no event yet. An unresolvable
-  repository exits 1 instead of retrying.
+  repository exits 1 instead of retrying. The bundled watcher uses Node.js
+  for the shared PR classifier.
 - `repo-pr-status [--json] [--repo OWNER/NAME] [PR]` — one read-only
   snapshot of a pull request at its current head (default: the current
   branch's PR): head SHA, mergeability and merge state, required checks,
@@ -162,7 +163,10 @@ health checks.
   `merged`, `ready` (green, mergeable, armed), and `waiting` (checks pending
   or merge state settling) exit 0; `blocked` and `closed` exit 2;
   `indeterminate` exits 3 when GitHub errors or the check evidence is not for
-  the current head, and is never a success; usage errors exit 64. Blocking
+  the current head, and for open PRs with paginated checks or threads.
+  Merged and closed PRs retain their terminal verdict, with unavailable
+  check or thread summaries represented as `null` in JSON. Usage errors
+  exit 64. Blocking
   reasons are `checks-failed:<names>`, `dirty`, `unresolved-threads:<n>`,
   `draft`, and `auto-merge-unarmed`; waiting reasons are
   `checks-pending:<n>`, `mergeability-unknown`, `behind`, and

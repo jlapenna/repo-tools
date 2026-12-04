@@ -130,15 +130,14 @@ cleanup_subscriptions() {
 }
 trap cleanup_subscriptions EXIT
 
-# Classification comes from repo-pr-status: the package copy beside this
-# script in the npm layout, otherwise the installed command.
-pr_status_mjs="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/../../../bin/pr-status.mjs"
+# Both package and plugin installs ship the classifier beside this script.
+pr_status_mjs="$(dirname "${BASH_SOURCE[0]}")/repo-pr-status.mjs"
 if [ -f "$pr_status_mjs" ]; then
   pr_status=(node "$pr_status_mjs")
 elif command -v repo-pr-status >/dev/null 2>&1; then
   pr_status=(repo-pr-status)
 else
-  echo "watch-prs: repo-pr-status is not installed; install @jlapenna/repo-tools (pnpm add -g github:jlapenna/repo-tools)" >&2
+  echo "watch-prs: repo-pr-status is missing; reinstall the repo-tools plugin or package" >&2
   exit 1
 fi
 
@@ -183,10 +182,11 @@ check_pr() {
   # [whitespace + comma] to `_`; the log line keeps the original names.
   if ! fields=$(printf '%s' "$status" | jq -er '
       select(.state | IN("merged", "ready", "waiting", "blocked", "closed"))
-      | [.state, (.mergeState // ""), (.autoMerge != null),
+      | if (.state | IN("merged", "closed")) then .state
+        else [.state, (.mergeState // ""), (.autoMerge != null),
          (.requiredChecks.failed | map(gsub("[\\s,]+"; "_")) | join(",")),
          (.requiredChecks.failed | map(gsub("\\s+"; " ")) | join(", ")),
-         .requiredChecks.pending, .unresolvedThreads] | map(tostring) | join("\u001f")' 2>/dev/null); then
+         .requiredChecks.pending, .unresolvedThreads] | map(tostring) | join("\u001f") end' 2>/dev/null); then
     # Indeterminate or transient gh/network error: report once, keep watching.
     [ "${last[$pr]:-}" != "status-error" ] && log "PR #$pr: status lookup failed (will retry)"
     last[$pr]="status-error"
