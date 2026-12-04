@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.17.3](https://github.com/jlapenna/repo-tools/compare/v4.17.2...v4.17.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **renovate:** isolate Copier update branches by version ([#325](https://github.com/jlapenna/repo-tools/issues/325)) ([8a1a983](https://github.com/jlapenna/repo-tools/commit/8a1a98305c3cdd534354d8bd9498a9560affe926))
+
 ## [4.17.2](https://github.com/jlapenna/repo-tools/compare/v4.17.1...v4.17.2) (2026-12-04)
 
 
