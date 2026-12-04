@@ -425,12 +425,14 @@ The plugin exposes the authoritative skills listed in the generated inventory:
 - `renovate-maintenance` audits and lands Renovate updates within a repository,
   with risk-based verification, sequential merges, combined-main validation,
   and explicit separation from deployment and production-state checks.
-- `complexity-sweep` analyzes unnecessary complexity, retired legacy behavior
-  and obsolete diagnostics through optional references. Request one lens, any
-  combination, or a broad sweep of all three. Analysis-only requests produce
-  findings; cleanup requests implement verified changes while preserving
-  consumer contracts. For example: "analyze legacy paths only", "find duplicate
-  policy and obsolete probes", or "clean up across all three lenses".
+- `complexity-sweep` analyzes unnecessary complexity, retired legacy behavior,
+  obsolete diagnostics and hand-rolled infrastructure that a standard component
+  can replace, through optional references. Request one lens, any combination,
+  or a broad sweep of all four. Analysis-only requests produce findings;
+  cleanup requests implement verified changes while preserving consumer
+  contracts. For example: "analyze legacy paths only", "find duplicate policy
+  and obsolete probes", "which scripts could a standard tool replace?", or
+  "clean up across all four lenses".
 
 Version 4 consolidates the former `legacy-cleanup` and `diagnostic-hygiene`
 skills into `complexity-sweep`; update explicit invocations and links to the

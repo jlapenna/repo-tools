@@ -18,7 +18,7 @@ Use the smallest source that owns the question.
 | Configure the five native eval runners | [`skill-eval-native-harnesses.md`](skill-eval-native-harnesses.md) |
 | Integrate another harness with the shared eval definitions | [`skill-eval-adapters.md`](skill-eval-adapters.md) |
 | Find and retain regular evals and discarded experiments | [`evaluation-history.md`](evaluation-history.md) |
-| Analyze or clean up complexity, legacy paths, diagnostics, or a combination | [`../plugins/repo-tools/skills/complexity-sweep/SKILL.md`](../plugins/repo-tools/skills/complexity-sweep/SKILL.md) |
+| Analyze or clean up complexity, legacy paths, diagnostics, hand-rolled infrastructure, or a combination | [`../plugins/repo-tools/skills/complexity-sweep/SKILL.md`](../plugins/repo-tools/skills/complexity-sweep/SKILL.md) |
 
 Command implementation and regression tests live in `bin/`; shared ESLint
 behavior lives in `eslint/`; provider manifests and skills live in `plugins/`.
