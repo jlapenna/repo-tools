@@ -354,21 +354,19 @@ fi
 
 ## Releasing
 
-`pnpm release <version>` bumps the version across every published
-manifest — `package.json`, `.claude-plugin/marketplace.json`,
-`plugins/repo-tools/plugin.json`, `plugins/repo-tools/.claude-plugin/plugin.json`,
-and `plugins/repo-tools/.codex-plugin/plugin.json` — in one atomic step and
-commits the result. It validates all five files before writing any of
-them, so a missing file or malformed version leaves the release untouched
-rather than half-applied. It refuses a version that is not strictly greater
-(by semver precedence) than the current one, and refuses manifests that
-disagree with each other. CI applies the same non-decreasing check to every
-pull request against its base, catching a release that became a downgrade
-after a rebase. Run it from a feature worktree, then push and open
-a PR as usual; it does not push or open the PR itself. When the version
-change lands on `main`, the `Release tag` workflow tags that commit `vX.Y.Z`;
-that tag is what consumers pin and what Renovate offers them. A change merged
-without a release reaches consumers only with the next release.
+[release-please](https://github.com/googleapis/release-please) owns the
+version (`release-please-config.json`, `.release-please-manifest.json`). Each
+push to `main` updates one release PR that bumps `package.json`,
+`.claude-plugin/marketplace.json` and the three plugin manifests together,
+derived from the conventional-commit PR titles merged since the last release
+(`fix:` is a patch, `feat:` a minor, `!` a major). The release workflow arms
+auto-merge on that PR; once it merges, release-please tags the commit
+`vX.Y.Z` and publishes the GitHub release. That tag is what consumers pin and
+what Renovate offers them.
+
+Do not edit the version fields by hand, and give every PR a conventional
+title: GitHub squash-merges with the PR title, and a title release-please
+cannot parse releases nothing.
 
 ## Pre-commit worktree guard
 
