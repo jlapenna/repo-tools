@@ -1,7 +1,7 @@
 {
   "name": "repo-tools",
   "version": "4.15.1",
-  "description": "General repository-management commands and skills for safe worktrees, CI monitoring, testing policy, PR delivery, harness maintenance, autonomous work, complexity sweeps with optional legacy and diagnostic analyses, Renovate maintenance, and skill evals.",
+  "description": "General repository-management commands and skills for safe worktrees, CI monitoring, testing policy, PR delivery, harness maintenance, autonomous work, complexity sweeps with optional legacy, diagnostic and standard-component analyses, Renovate maintenance, and skill evals.",
   "author": {
     "name": "Joe LaPenna",
     "url": "https://github.com/jlapenna"
@@ -27,7 +27,7 @@
   "interface": {
     "displayName": "Repo Tools",
     "shortDescription": "Repository & harness workflows",
-    "longDescription": "Loads authoritative worktree-hygiene, GitHub CI-monitoring, testing-policy, PR-delivery (land-pr), harness-maintenance, autonomous-work, complexity-sweep (complexity, legacy and diagnostics), Renovate-maintenance and skill-evals skills for general repository management.",
+    "longDescription": "Loads authoritative worktree-hygiene, GitHub CI-monitoring, testing-policy, PR-delivery (land-pr), harness-maintenance, autonomous-work, complexity-sweep (complexity, legacy, diagnostics and standard components), Renovate-maintenance and skill-evals skills for general repository management.",
     "developerName": "Joe LaPenna",
     "category": "Productivity",
     "capabilities": [
