@@ -28,6 +28,9 @@
   "postUpdateOptions": ["gomodTidy"],
   "platformAutomerge": true,
   "rebaseWhen": "auto",
+  "copier": {
+    "enabled": true
+  },
   "pre-commit": {
     "enabled": true
   },
@@ -67,6 +70,20 @@
       "matchUpdateTypes": ["major"],
       "draftPR": true,
       "automerge": false
+    },
+    {
+      "description": "Update the first-party Copier scaffold in its own ready PR and merge through required checks. It uses the hosted Copier manager without trusted template tasks.",
+      "matchManagers": ["copier"],
+      "matchPackageNames": [
+        "https://github.com/jlapenna/service-template",
+        "https://github.com/jlapenna/service-template.git"
+      ],
+      "groupName": "service template",
+      "groupSlug": "service-template",
+      "minimumReleaseAge": "0 days",
+      "draftPR": false,
+      "automerge": true,
+      "automergeType": "pr"
     },
     {
       "description": "TypeScript 7 breaks Nx project-graph construction today. Hold only the 7.x line fleet-wide until Nx compatibility is proven, while leaving a later major available for its own review.",
