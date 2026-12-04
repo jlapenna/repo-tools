@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./pr-status.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../plugins/repo-tools/scripts/repo-pr-status.mjs', import.meta.url));
 const tmp = mkdtempSync(path.join(tmpdir(), 'pr-status-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 

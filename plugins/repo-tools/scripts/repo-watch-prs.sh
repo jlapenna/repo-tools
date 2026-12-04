@@ -61,13 +61,12 @@
 # required_review_thread_resolution auto-merge waits forever; resolve them
 # per the repo's pr.md GraphQL recipe), closed-unmerged.
 #
-# Requires: gh (authenticated), jq and repo-pr-status (this package); lcars
+# Requires: gh (authenticated), jq and Node.js; lcars
 # for the subscription. Each poll is one repo-pr-status GraphQL read per PR;
 # the default 120s interval keeps that well inside rate limits.
 #
 # This plugin-bundled file is the single implementation: consumer repositories
-# hold no copies, and the public package's `repo-watch-prs` bin is only a thin
-# wrapper around it. The script is fully repo-neutral (repository identity is
+# hold no copies, and the public package's `repo-watch-prs` bin points here. The script is fully repo-neutral (repository identity is
 # discovered from cwd or --repo), so no parameterization hook is needed.
 
 set -euo pipefail
@@ -129,6 +128,11 @@ cleanup_subscriptions() {
   done
 }
 trap cleanup_subscriptions EXIT
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "watch-prs: Node.js is required; install it and ensure node is on PATH" >&2
+  exit 1
+fi
 
 # Both package and plugin installs ship the classifier beside this script.
 pr_status_mjs="$(dirname "${BASH_SOURCE[0]}")/repo-pr-status.mjs"

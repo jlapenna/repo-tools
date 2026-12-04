@@ -71,7 +71,7 @@ EOF
 chmod +x "$tmp/repo-pr-status"
 
 # Run a copy outside the package so the script resolves repo-pr-status from
-# PATH (the installed-command case) instead of the package's bin/pr-status.mjs.
+# PATH instead of loading the bundled classifier.
 watch="$tmp/layout/plugins/repo-tools/scripts/repo-watch-prs.sh"
 mkdir -p "$(dirname "$watch")"
 cp "$root/plugins/repo-tools/scripts/repo-watch-prs.sh" "$watch"
@@ -181,7 +181,7 @@ grep -F 'lcars CLI not on PATH' <<<"$output"
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
 echo 'watch-prs missing-lcars fallback test passed'
 
-help_out=$("$root/bin/watch-prs.sh" --help)
+help_out=$("$root/plugins/repo-tools/scripts/repo-watch-prs.sh" --help)
 grep -Fq 'usage: watch-prs.sh' <<<"$help_out" || { echo 'expected usage on --help' >&2; exit 1; }
 echo 'watch-prs help test passed'
 
@@ -227,10 +227,17 @@ echo 'watch-prs unresolvable-repo test passed'
 plugin_only_path="$tmp/plugin-only-path"
 mkdir -p "$plugin_only_path"
 ln -s "$tmp/gh" "$plugin_only_path/gh"
-for dir in "${path_dirs[@]}"; do
-  [ -n "$dir" ] && [ ! -e "$dir/repo-pr-status" ] && plugin_only_path="$plugin_only_path:$dir"
+for tool in bash date dirname jq sleep timeout; do
+  ln -s "$(command -v "$tool")" "$plugin_only_path/$tool"
 done
 cp "$root/plugins/repo-tools/scripts/repo-pr-status.mjs" "$(dirname "$watch")/"
+WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
+[ "$status" -eq 1 ]
+grep -Fqx 'watch-prs: Node.js is required; install it and ensure node is on PATH' <<<"$output"
+[ ! -s "$tmp/calls" ]
+echo 'watch-prs missing-node test passed'
+
+ln -s "$(command -v node)" "$plugin_only_path/node"
 WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
 [ "$status" -eq 0 ]
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"

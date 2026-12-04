@@ -1084,6 +1084,12 @@ const isDirectExecution = (() => {
   }
 })();
 
+// Fail open: a hook that throws must never block the harness it serves.
 if (isDirectExecution) {
-  process.exitCode = main();
+  try {
+    process.exitCode = main();
+  } catch {
+    process.stdout.write('{}\n');
+    process.exitCode = 0;
+  }
 }
