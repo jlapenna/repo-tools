@@ -21,7 +21,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | repo-hindsight-dream | [plugins/repo-tools/scripts/repo-hindsight-dream.mjs](../plugins/repo-tools/scripts/repo-hindsight-dream.mjs) |
 | repo-install-husky-hooks | [bin/install-husky-hooks.sh](../bin/install-husky-hooks.sh) |
 | repo-nx | [bin/nx.sh](../bin/nx.sh) |
-| repo-pr-status | [bin/pr-status.mjs](../bin/pr-status.mjs) |
+| repo-pr-status | [plugins/repo-tools/scripts/repo-pr-status.mjs](../plugins/repo-tools/scripts/repo-pr-status.mjs) |
 | repo-prune-merged-worktrees | [bin/prune-merged-worktrees.sh](../bin/prune-merged-worktrees.sh) |
 | repo-require-worktree | [bin/require-feature-worktree.sh](../bin/require-feature-worktree.sh) |
 | repo-restore-worktree | [bin/restore-worktree.sh](../bin/restore-worktree.sh) |

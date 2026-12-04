@@ -33,8 +33,11 @@ const QUERY = `query($owner: String!, $name: String!, $pr: Int!) {
       commits(last: 1) { nodes { commit { oid
         statusCheckRollup { contexts(first: 100) { pageInfo { hasNextPage } nodes {
           __typename
-          ... on CheckRun { name status conclusion isRequired(pullRequestNumber: $pr) }
-          ... on StatusContext { context state isRequired(pullRequestNumber: $pr) }
+          ... on CheckRun {
+            name status conclusion startedAt isRequired(pullRequestNumber: $pr)
+            checkSuite { workflowRun { createdAt event workflow { name } } }
+          }
+          ... on StatusContext { context state createdAt isRequired(pullRequestNumber: $pr) }
         } } }
       } } }
     }
@@ -55,22 +58,44 @@ function bucket(context) {
   return PASS.has(context.conclusion) ? 'pass' : 'fail';
 }
 
+// A rerun on the same commit can leave several contexts for one check.
+function latestChecks(contexts) {
+  const latest = new Map();
+  for (const context of contexts) {
+    const run = context.checkSuite?.workflowRun;
+    const key = JSON.stringify(context.__typename === 'StatusContext'
+      ? [context.context]
+      : [context.name, run?.workflow?.name, run?.event]);
+    // A queued workflow may not have a check start time yet.
+    const timestamp = context.startedAt ?? context.createdAt ?? run?.createdAt ?? '';
+    if (!latest.has(key) || timestamp > latest.get(key).timestamp) {
+      latest.set(key, { context, timestamp });
+    }
+  }
+  return [...latest.values()].map(({ context }) => context);
+}
+
 // Classify a GraphQL pullRequest node. Throws Indeterminate when the evidence
 // is incomplete or not tied to the current head.
 export function classify(pr) {
   if (!pr) throw new Indeterminate('pull request not found');
+  const terminal = pr.state === 'MERGED' || pr.state === 'CLOSED';
   const head = pr.commits?.nodes?.[0]?.commit;
-  if (!head || head.oid !== pr.headRefOid) {
+  const currentHead = head && head.oid === pr.headRefOid;
+  const contexts = head?.statusCheckRollup?.contexts;
+  const checksComplete = currentHead && !contexts?.pageInfo?.hasNextPage;
+  const threadsComplete = pr.reviewThreads && !pr.reviewThreads.pageInfo.hasNextPage;
+  if (!terminal && !currentHead) {
     throw new Indeterminate(`check evidence is not for head ${pr.headRefOid}`);
   }
-  const contexts = head.statusCheckRollup?.contexts;
-  if (contexts?.pageInfo?.hasNextPage || pr.reviewThreads.pageInfo.hasNextPage) {
-    throw new Indeterminate('more than 100 checks or review threads; refusing a partial answer');
+  if (!terminal && (!checksComplete || !threadsComplete)) {
+    throw new Indeterminate('incomplete checks or review threads; refusing a partial answer');
   }
-  const required = (contexts?.nodes ?? []).filter((c) => c.isRequired);
+
+  const required = checksComplete ? latestChecks(contexts?.nodes ?? []).filter((c) => c.isRequired) : [];
   const failed = required.filter((c) => bucket(c) === 'fail').map((c) => c.name ?? c.context);
   const pending = required.filter((c) => bucket(c) === 'pending').length;
-  const unresolved = pr.reviewThreads.nodes.filter((t) => !t.isResolved).length;
+  const unresolved = threadsComplete ? pr.reviewThreads.nodes.filter((t) => !t.isResolved).length : null;
   const autoMerge = pr.autoMergeRequest ? pr.autoMergeRequest.mergeMethod : null;
 
   const result = {
@@ -81,7 +106,9 @@ export function classify(pr) {
     mergeable: pr.mergeable,
     mergeState: pr.mergeStateStatus,
     autoMerge,
-    requiredChecks: { total: required.length, passed: required.length - failed.length - pending, pending, failed },
+    requiredChecks: checksComplete
+      ? { total: required.length, passed: required.length - failed.length - pending, pending, failed }
+      : null,
     unresolvedThreads: unresolved,
   };
   if (pr.state === 'MERGED') return { ...result, state: 'merged' };
@@ -134,14 +161,17 @@ export function status({ repo, number }) {
 function summary(r) {
   if (r.state === 'indeterminate') return `PR #${r.pr ?? '?'}: INDETERMINATE ${r.error}`;
   const checks = r.requiredChecks;
+  const checkSummary = checks
+    ? `${checks.passed}/${checks.total} passed, ${checks.pending} pending, ${checks.failed.length} failed`
+    : 'unavailable';
   return [
     `PR #${r.pr} ${r.repo} @ ${r.head.slice(0, 12)}: ${r.state.toUpperCase()}${r.reasons.length ? ` ${r.reasons.join(' ')}` : ''}`,
-    `  required checks ${checks.passed}/${checks.total} passed, ${checks.pending} pending, ${checks.failed.length} failed;` +
-      ` merge ${r.mergeable}/${r.mergeState}; auto-merge ${r.autoMerge ?? 'unarmed'}; unresolved threads ${r.unresolvedThreads}`,
+    `  required checks ${checkSummary};` +
+      ` merge ${r.mergeable}/${r.mergeState}; auto-merge ${r.autoMerge ?? 'unarmed'}; unresolved threads ${r.unresolvedThreads ?? 'unavailable'}`,
   ].join('\n');
 }
 
-function main(argv) {
+export function main(argv) {
   let json = false;
   let repo;
   let number;

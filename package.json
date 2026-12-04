@@ -18,7 +18,7 @@
     "repo-nx": "bin/nx.sh",
     "repo-safe-remove-worktree": "bin/safe-remove-worktree.sh",
     "repo-watch-prs": "plugins/repo-tools/scripts/repo-watch-prs.sh",
-    "repo-pr-status": "bin/pr-status.mjs",
+    "repo-pr-status": "plugins/repo-tools/scripts/repo-pr-status.mjs",
     "repo-set-tmux-task-title": "plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs",
     "repo-scan-live-processes": "bin/scan-live-processes.sh",
     "repo-sweep-worktrees": "bin/sweep-worktrees.sh",
