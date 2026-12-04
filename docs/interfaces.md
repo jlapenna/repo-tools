@@ -9,7 +9,6 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | Name | Source |
 | --- | --- |
 | repo-adopt | [bin/adopt.mjs](../bin/adopt.mjs) |
-| repo-adopt-agent-identity | [bin/adopt-agent-identity.sh](../bin/adopt-agent-identity.sh) |
 | repo-audit-branches | [bin/audit-branches.sh](../bin/audit-branches.sh) |
 | repo-autonomous-work-hook | [bin/autonomous-work-hook.mjs](../bin/autonomous-work-hook.mjs) |
 | repo-check-dependencies | [bin/check-dependencies.sh](../bin/check-dependencies.sh) |

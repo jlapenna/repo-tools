@@ -99,11 +99,6 @@ health checks.
   reported as `locally-owned` with guidance; `--force` replaces it and re-pins
   an existing pre-commit entry. The rev defaults to `git ls-remote` of
   repo-tools `main`, resolved only when a pin is written.
-- `repo-adopt-agent-identity [<repo>] [--dry-run] [--force]` — give existing
-  linked worktrees the agent commit identity. Setting it at creation only
-  helps worktrees made afterwards, and a busy checkout can hold dozens that
-  predate it. Never touches the primary checkout, and leaves a worktree that
-  already carries a different identity alone unless forced.
 - `repo-github-app-token [--repo owner/name] [--json] [--refresh]` — mint a
   short-lived GitHub App installation token for one explicit automation
   boundary. Reads the App key on demand via
