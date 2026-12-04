@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
@@ -41,7 +41,7 @@ if (${hangAfterReport}) setInterval(() => {}, 1000); else process.exit(${status}
   const rclone = path.join(directory, 'garage-rclone');
   writeFileSync(rclone, '[garage]\n');
   const args = (extra = []) => [path.join(bin, 'skill-evals-job.mjs'), '--root', '.agents/skills', '--history-remote', 'garage:eval-history', '--history-rclone-config', rclone, ...extra];
-  const options = { encoding: 'utf8', env: { ...process.env, TMPDIR: directory } };
+  const options = { encoding: 'utf8', cwd: directory, env: { ...process.env, TMPDIR: directory } };
   return {
     directory,
     rclone,
@@ -162,10 +162,21 @@ test('a shard scores only its balanced share of skills', (t) => {
 });
 
 test('bad options fail before an invocation is claimed', (t) => {
-  for (const extra of [['--shard', '3/2'], ['--shard', '2/2'], ['--report', 'x'], ['--history-rclone-config', '/nonexistent/garage-rclone']]) {
-    const { work, run } = fixture(t, { status: 0, skills: [{ skill: 'a', cases: 1 }] });
+  const { directory, work, run } = fixture(t, { status: 0, skills: [{ skill: 'a', cases: 1 }] });
+  const invalidOptions = [
+    ['--shard', '3/2'],
+    ['--shard', '2/2'],
+    ['--report', 'x'],
+    ['--work', ''],
+    ['--history-remote', ''],
+    ['--history-rclone-config', ''],
+    ['--history-rclone-config', directory],
+    ['--history-rclone-config', path.join(directory, 'missing.conf')],
+  ];
+  for (const extra of invalidOptions) {
     const result = run(extra);
     assert.equal(result.status, 1, extra.join(' '));
-    assert.throws(() => read(path.join(work, 'invocation/exit')), { code: 'ENOENT' });
+    assert.throws(() => statSync(path.join(work, 'invocation')), { code: 'ENOENT' });
+    assert.throws(() => statSync(path.join(directory, 'invocation')), { code: 'ENOENT' });
   }
 });

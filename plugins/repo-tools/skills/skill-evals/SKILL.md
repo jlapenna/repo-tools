@@ -181,8 +181,8 @@ without a baseline file.
 
 ## Scheduled jobs
 
-A scheduled job (an LCARS recipe, a CI job) calls `repo-skill-evals-job`
-rather than a committed wrapper script. It takes the suite options
+Keep existing job wrappers until the scheduler’s runner image or installation
+provides `repo-skill-evals-job` on `PATH`. The command takes the suite options
 (`--root`, `--evals-root`, `--runs`) and runs the evaluator at most once per
 work directory:
 

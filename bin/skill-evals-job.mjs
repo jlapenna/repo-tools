@@ -21,11 +21,11 @@
 // suite that outgrows one job's timeout runs as N jobs. It is resolved before
 // the invocation is claimed, so a bad value cannot strand one.
 // --history-remote and --history-rclone-config set EVAL_HISTORY_REMOTE and
-// EVAL_HISTORY_RCLONE_CONFIG for the evaluator; the config file must exist.
+// EVAL_HISTORY_RCLONE_CONFIG for the evaluator; the config must point to a regular file.
 // Without `--`, the runner options are `--ablation with-without
 // --max-cost-usd 12 -j 2`.
 import { spawnSync } from 'node:child_process';
-import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, writeFileSync } from 'node:fs';
+import { closeSync, copyFileSync, existsSync, mkdirSync, openSync, readFileSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { constants, tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,7 +42,7 @@ export function parseArgs(argv) {
   const args = [...argv];
   const value = (flag) => {
     const next = args.shift();
-    if (next === undefined || next === '--') throw new UsageError(`${flag} needs a value`);
+    if (!next || next === '--') throw new UsageError(`${flag} needs a value`);
     return next;
   };
   while (args.length) {
@@ -60,8 +60,9 @@ export function parseArgs(argv) {
       options.evalArgs.push(arg, dir);
     } else options.evalArgs.push(arg);
   }
-  if (options.history.EVAL_HISTORY_RCLONE_CONFIG && !existsSync(options.history.EVAL_HISTORY_RCLONE_CONFIG)) {
-    throw new UsageError(`history rclone config ${options.history.EVAL_HISTORY_RCLONE_CONFIG} does not exist`);
+  const config = options.history.EVAL_HISTORY_RCLONE_CONFIG;
+  if (config && !statSync(config, { throwIfNoEntry: false })?.isFile()) {
+    throw new UsageError(`history rclone config ${config} must be a regular file`);
   }
   options.runnerArgs ??= DEFAULT_RUNNER_OPTIONS;
   return options;
