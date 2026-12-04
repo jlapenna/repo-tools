@@ -23,7 +23,7 @@ import {
 } from '../plugins/repo-tools/scripts/repo-autonomous-work-hook.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const cliBin = join(root, 'bin/autonomous-work-hook.mjs');
+const cliBin = join(root, 'plugins/repo-tools/scripts/repo-autonomous-work-hook.mjs');
 
 async function withTempDir(fn) {
   const dir = mkdtempSync(join(tmpdir(), 'repo-auto-hook-'));

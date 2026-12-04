@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-script="$ROOT/bin/set-tmux-task-title.mjs"
+script="$ROOT/plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs"
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 

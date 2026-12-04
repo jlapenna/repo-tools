@@ -79,7 +79,7 @@ run_watch() {
   set +e
   output=$(SCENARIO="$scenario" GH_STATE_FILE="$tmp/state" GH_CALLS_FILE="$tmp/calls" \
     LCARS_SCENARIO="${LCARS_SCENARIO:-down}" LCARS_CALLS_FILE="$tmp/lcars-calls" \
-    PATH="${WATCH_PATH:-$tmp:$PATH}" timeout 3 "$root/bin/watch-prs.sh" --interval 0 "$@" 123 2>&1)
+    PATH="${WATCH_PATH:-$tmp:$PATH}" timeout 3 "$root/plugins/repo-tools/scripts/repo-watch-prs.sh" --interval 0 "$@" 123 2>&1)
   status=$?
   set -e
 }
@@ -160,7 +160,7 @@ grep -F 'lcars CLI not on PATH' <<<"$output"
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
 echo 'watch-prs missing-lcars fallback test passed'
 
-help_out=$("$root/bin/watch-prs.sh" --help)
+help_out=$("$root/plugins/repo-tools/scripts/repo-watch-prs.sh" --help)
 grep -Fq 'usage: watch-prs.sh' <<<"$help_out" || { echo 'expected usage on --help' >&2; exit 1; }
 echo 'watch-prs help test passed'
 
