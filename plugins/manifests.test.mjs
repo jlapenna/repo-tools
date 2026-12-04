@@ -162,7 +162,7 @@ test('repo-tools plugin wires the autonomous-work stall hook across Claude Code,
   // entry point from user-scoped `$CODEX_HOME/hooks.json`.
   const codexManifest = readJson('plugins/repo-tools/.codex-plugin/plugin.json');
   assert.equal(codexManifest.hooks, undefined, '.codex-plugin/plugin.json must omit plugin-scoped hooks');
-  const codexCliRun = spawnSync(process.execPath, [join(root, 'bin/autonomous-work-hook.mjs'), '--harness', 'codex'], {
+  const codexCliRun = spawnSync(process.execPath, [join(root, 'plugins/repo-tools/scripts/repo-autonomous-work-hook.mjs'), '--harness', 'codex'], {
     cwd: root,
     input: '{}',
     encoding: 'utf8',
