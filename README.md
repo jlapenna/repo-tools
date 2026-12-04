@@ -362,7 +362,7 @@ fi
 version (`release-please-config.json`, `.release-please-manifest.json`). Each
 push to `main` updates one release PR that bumps `package.json`,
 `.claude-plugin/marketplace.json` and the three plugin manifests together,
-derived from the conventional-commit PR titles merged since the last release
+derived from the squash commit subjects on `main` since the last release
 (`fix:` is a patch, `feat:` a minor, `!` a major). The release workflow arms
 auto-merge on that PR; once it merges, release-please tags the commit
 `vX.Y.Z` and publishes the GitHub release. That tag is what consumers pin and
@@ -373,9 +373,11 @@ deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY
 in that environment and set the repository variable `AGENT_LCARS_CLIENT_ID`. The
 job requests a repository token with write access to contents, issues and pull requests.
 
-Do not edit the version fields by hand, and give every PR a conventional
-title: GitHub squash-merges with the PR title, and a title release-please
-cannot parse releases nothing.
+Let release-please update the version fields. For a single-commit PR, give the
+commit a conventional subject such as `fix: handle a missing cache`. For a
+multi-commit PR, give the PR a conventional title. GitHub uses that text as the
+default squash subject. The required `verify` check validates the default.
+Keep the conventional subject if you edit the squash message during merge.
 
 ## Pre-commit worktree guard
 

@@ -2,6 +2,7 @@ name: Verify
 
 on:
   pull_request:
+    types: [opened, reopened, synchronize, edited]
   push:
     branches: [main]
 
@@ -18,12 +19,42 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+      - name: Check the default squash subject
+        if: github.event_name == 'pull_request'
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_COMMITS: ${{ github.event.pull_request.commits }}
+        run: |
+          subject="$PR_TITLE"
+          if [[ "$PR_COMMITS" == 1 ]]; then
+            subject=$(git log -1 --format=%s HEAD^2)
+          fi
+          if ! [[ "$subject" =~ ^[a-z]+(\([^()]+\))?!?:[[:space:]]+[^[:space:]] ]]; then
+            echo 'Use a conventional commit subject for a single-commit PR or a conventional title for a multi-commit PR.'
+            exit 1
+          fi
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version: 26.14.0
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - name: Check release versions against the PR base
+        if: github.event_name == 'pull_request'
+        run: |
+          base=$(git show HEAD^1:package.json | jq -er .version)
+          candidate=$(jq -er .version package.json)
+          pnpm exec semver --include-prerelease --range ">=$base" -- "$candidate" || {
+            echo "Package version $candidate must be at least $base"
+            exit 1
+          }
+          jq -e --arg v "$candidate" '.["."] == $v' .release-please-manifest.json
+          jq -e --arg v "$candidate" '.metadata.version == $v' .claude-plugin/marketplace.json
+          for manifest in plugins/repo-tools/{plugin.json,.claude-plugin/plugin.json,.codex-plugin/plugin.json}; do
+            jq -e --arg v "$candidate" '.version == $v' "$manifest"
+          done
       - name: Install native archive transport for integration tests
         run: sudo apt-get update -qq && sudo apt-get install -y rclone
       - run: pnpm test
