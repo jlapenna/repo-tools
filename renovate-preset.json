@@ -72,8 +72,9 @@
       "automerge": false
     },
     {
-      "description": "Update the first-party Copier scaffold in its own ready PR and merge through required checks. It uses the hosted Copier manager without trusted template tasks.",
+      "description": "Update compatible first-party Copier scaffolds in their own ready PRs and merge through required checks. It uses the hosted Copier manager without trusted template tasks.",
       "matchManagers": ["copier"],
+      "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": [
         "https://github.com/jlapenna/service-template",
         "https://github.com/jlapenna/service-template.git"

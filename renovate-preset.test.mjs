@@ -53,6 +53,26 @@ test("major updates open as drafts without automerge", () => {
   assert.equal(rule?.automerge, false);
 });
 
+test("the service template auto-merges compatible bumps without overriding the major gate", () => {
+  const template = "https://github.com/jlapenna/service-template.git";
+  const policyFor = (updateType) =>
+    Object.assign(
+      {},
+      ...rules.filter(
+        (rule) =>
+          (!rule.matchManagers || rule.matchManagers.includes("copier")) &&
+          (!rule.matchPackageNames || rule.matchPackageNames.includes(template)) &&
+          (!rule.matchUpdateTypes || rule.matchUpdateTypes.includes(updateType)),
+      ),
+    );
+
+  assert.equal(policyFor("patch").groupSlug, "service-template");
+  assert.equal(policyFor("patch").automerge, true);
+  assert.equal(policyFor("minor").automerge, true);
+  assert.equal(policyFor("major").draftPR, true);
+  assert.equal(policyFor("major").automerge, false);
+});
+
 // Evaluate only the age rule's documented manager/name/source selectors, so
 // examples exercise the configured exemption scope rather than pinning strings.
 function releaseAgeFor({ packageName, sourceUrl, manager = "npm" }) {
