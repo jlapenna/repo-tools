@@ -53,8 +53,8 @@ covers, or per-repo copies of a shared workflow.
    [service template](https://github.com/jlapenna/service-template). Keep the
    service's CI commands and required check names in the repository. Make
    shared edits in service-template and let Renovate deliver them to each
-   consumer. If template validation reports drift, restore the generated
-   content from the revision pinned in `.copier-answers.yml`. The service's
+   consumer. If a Copier-managed file drifts, restore the generated content
+   from the revision pinned in `.copier-answers.yml`. The service's
    `publish.yml` uses the shared publisher after successful CI on `main`,
    on the repo's own `<repo>-publish` lane. The publisher calls
    `/etc/homelab-runner-hooks/service-image-publisher.sh --image <ns>/<name>`
