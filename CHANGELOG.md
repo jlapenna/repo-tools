@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.17.5](https://github.com/jlapenna/repo-tools/compare/v4.17.4...v4.17.5) (2026-12-05)
+
+
+### Bug Fixes
+
+* **autonomous-work:** write designs as repo docs, not issue posts ([#332](https://github.com/jlapenna/repo-tools/issues/332)) ([894f516](https://github.com/jlapenna/repo-tools/commit/894f516f894c1824a02c0e26f08534864d0bd19b))
+
 ## [4.17.4](https://github.com/jlapenna/repo-tools/compare/v4.17.3...v4.17.4) (2026-12-05)
 
 
