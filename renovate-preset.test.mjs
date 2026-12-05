@@ -30,6 +30,17 @@ test("non-major updates, including 0.x minors, automerge", () => {
   }
 });
 
+test("pin updates automerge without joining the grouped non-major PR", () => {
+  for (const type of ["pin", "pinDigest"]) {
+    const matching = rules.filter((r) => r.matchUpdateTypes?.includes(type));
+    assert.ok(matching.length > 0, `a rule matches ${type}`);
+    const policy = Object.assign({}, ...matching);
+    assert.equal(policy.automerge, true, `${type} automerges`);
+    assert.notEqual(policy.draftPR, true, `${type} opens ready`);
+    assert.equal(policy.groupSlug, undefined, `${type} keeps its own branch`);
+  }
+});
+
 test("no rule disables automerge for non-major update types", () => {
   for (const rule of rules) {
     if (rule.automerge !== false) continue;
