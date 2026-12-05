@@ -39,17 +39,23 @@ covers, or per-repo copies of a shared workflow.
    bearer token on `/api/`, read from the environment or a mounted file that
    Homelab renders from its vault. Never call `secrets get` at runtime, never
    use Joe's personal logins, SSH keys or browser cookies.
-4. **Scheduled work runs in the app**, not in host timers or cron, with
+4. **Clients use the HTTPS API.** Agents, skills and other hosts call the
+   service only through its `https://<name>.lan.jlapenna.net/api/` route,
+   with the bearer token from the homegit secret store
+   (`secrets get <SERVICE>_API_TOKEN`, a copy of the vault value) read inside
+   the client process. Never SSH to the host, run a CLI inside the container,
+   or drop files into its state folder; add an endpoint instead.
+5. **Scheduled work runs in the app**, not in host timers or cron, with
    `POST /api/sync` for an on-demand run. Report each scope with the shared
    outcomes `success`, `reauth_required`, `failed`, `in_progress`, plus a
    last-success timestamp and the expected interval.
-5. **Upstream sign-in.** A service with its own login exposes
+6. **Upstream sign-in.** A service with its own login exposes
    `GET /api/session` and verifies a replacement before using it. Codes and
    credentials reach it through `secrets pass` and standard input, never argv
    or chat.
-6. **State** lives in one folder mounted into the container, owner-only
+7. **State** lives in one folder mounted into the container, owner-only
    (`0700` dir, `0600` files).
-7. **CI and publishing.** Start with the
+8. **CI and publishing.** Start with the
    [service template](https://github.com/jlapenna/service-template). Keep the
    service's CI commands and required check names in the repository. Make
    shared edits in service-template and let Renovate deliver them to each
@@ -60,13 +66,13 @@ covers, or per-repo copies of a shared workflow.
    `/etc/homelab-runner-hooks/service-image-publisher.sh --image <ns>/<name>`
    and requests Homelab's `service-deploy.yml` for the target. Add a Renovate
    rule for the base image that respects the repo's pinned toolchain.
-8. **Docs.** Keep a README and an `AGENTS.md` with `CLAUDE.md` pointing to it.
+9. **Docs.** Keep a README and an `AGENTS.md` with `CLAUDE.md` pointing to it.
    The [service template](https://github.com/jlapenna/service-template)
    supplies the service convention section in `AGENTS.md` so LCARS workers
    can find this skill. Keep the repository's own instructions around that
    section. Pin the runtime version once and share it across CI, the image
    and production.
-9. **No host install paths.** No `install-service` scripts, systemd units,
+10. **No host install paths.** No `install-service` scripts, systemd units,
    rendered env files or anything that runs from a development checkout.
 
 ## In Homelab (through Homelab PRs, per its golden path)
@@ -80,6 +86,8 @@ selection and LCARS enrollment. Rules learned the hard way:
   reconcile).
 - Use the shared `service_container` role as is. Do not add per-service
   recovery units, locks or deadlines (homelab#4118 took 19 review rounds).
+- Copy each agent-facing token into the homegit secret store under the
+  client's documented name when the vault entry is created.
 - A cutover is done only after the deployed commit, scrape, alerts, Grafana,
   Loki and a real backup snapshot containing the state are verified.
 
