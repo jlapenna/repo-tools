@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.18.0](https://github.com/jlapenna/repo-tools/compare/v4.17.6...v4.18.0) (2026-12-05)
+
+
+### Features
+
+* **skills:** add version-pinning sweep lens and operator approval for new pins ([#336](https://github.com/jlapenna/repo-tools/issues/336)) ([9d8706e](https://github.com/jlapenna/repo-tools/commit/9d8706ea807804a47946dd1c62da7510afab21d7))
+
 ## [4.17.6](https://github.com/jlapenna/repo-tools/compare/v4.17.5...v4.17.6) (2026-12-05)
 
 
