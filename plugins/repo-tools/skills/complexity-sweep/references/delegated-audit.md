@@ -34,7 +34,9 @@ and drift timers. Recommend DELETE only with evidence they are dead (not
 deployed, target gone). When [lenses] includes standard-components, also
 evaluate live implementations for REPLACE or SHRINK. Recommend either only
 when the verified standard component, together with any retained local
-logic, preserves the live signal or behavior.
+logic, preserves the live signal or behavior. When [lenses] includes
+version-pinning, use the verdicts REMOVE, CONSOLIDATE, SIMPLIFY or KEEP and
+record each pin's original reason and whether it still holds.
 
 For each candidate record: path; what it is for; origin PR/issue and that
 issue's state; every live route that references it (workflows, Dockerfile RUN,
