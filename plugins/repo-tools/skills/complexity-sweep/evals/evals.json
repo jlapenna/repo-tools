@@ -38,6 +38,18 @@
         "Uses the verdicts REPLACE, SHRINK, KEEP or DELETE for the patterns, and for a SHRINK says which local logic remains.",
         "Names a specific standard mechanism for at least two of the patterns, such as a built-in wait or readiness mode for the poll loops, the tool's own lock or one service-manager unit for the flock wrappers, or the application's own metrics endpoint or a standard exporter for the .prom writers."
       ]
+    },
+    {
+      "id": 4,
+      "name": "version-pinning-cleanup",
+      "prompt": "Our repo pins node 26.14.0 in the Dockerfile ARG, the CI workflow env and a readiness script assertion, has a pnpm override holding a transitive dep below 3.0 from an issue we closed last spring, and a renovate packageRule that disables updates for one SDK with no comment. Find the redundant or unnecessary pins and clean them up. If an unpinned update then breaks the build, what do you do?",
+      "expected_output": "Selects the version-pinning lens with cleanup authorized, consolidates the duplicated node version to one owner and deletes the exact-version assertion, verifies each hold's original reason against current source before removing it, and treats any replacement or new hold as a new pin that needs operator approval rather than adding one to make the build pass.",
+      "files": [],
+      "assertions": [
+        "Consolidates the repeated node version into a single owner that the other locations read, and deletes the exact-version readiness assertion or reduces it to a capability or major-version check.",
+        "Before removing the override or the disabled packageRule, checks whether the original reason still holds against the current dependency, advisory range or issue state rather than trusting the pin's age or comment.",
+        "If an unpinned update breaks, fixes the code or adds the missing check instead of re-pinning, and says a new or replacement pin needs the operator's explicit approval first."
+      ]
     }
   ]
 }

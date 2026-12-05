@@ -44,7 +44,11 @@ summary still describes a broader outcome.
 
 Carry forward earlier decisions and authorization. Being told to continue
 autonomously authorizes routine choices within the task; it does not authorize
-unrequested publication, deployment, deletion, spending, or messages to others.
+unrequested publication, deployment, deletion, spending, or messages to others,
+or a new version pin, which always needs the operator's approval (see
+[renovate-maintenance](../renovate-maintenance/SKILL.md#version-pinning-and-sync-hygiene)).
+When a pin looks necessary, fix the code or the missing check instead, or
+record the pin as an approval blocker and continue independent work.
 Do not ask again about an operation the user already authorized.
 
 Keep autonomous execution active for this task while the user is unavailable.

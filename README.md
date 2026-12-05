@@ -433,15 +433,16 @@ The plugin exposes the authoritative skills listed in the generated inventory:
   merge, post-merge verification, and worktree/branch cleanup.
 - `renovate-maintenance` audits and lands Renovate updates within a repository,
   with risk-based verification, sequential merges, combined-main validation,
-  and explicit separation from deployment and production-state checks.
+  and explicit separation from deployment and production-state checks. It
+  also owns the version-pinning policy: any new pin needs operator approval.
 - `complexity-sweep` analyzes unnecessary complexity, retired legacy behavior,
-  obsolete diagnostics and hand-rolled infrastructure that a standard component
-  can replace, through optional references. Request one lens, any combination,
-  or a broad sweep of all four. Analysis-only requests produce findings;
+  obsolete diagnostics, hand-rolled infrastructure that a standard component
+  can replace, and redundant or unnecessary version pins, through optional
+  references. Request one lens, any combination, or a broad sweep of all five. Analysis-only requests produce findings;
   cleanup requests implement verified changes while preserving consumer
   contracts. For example: "analyze legacy paths only", "find duplicate policy
-  and obsolete probes", "which scripts could a standard tool replace?", or
-  "clean up across all four lenses".
+  and obsolete probes", "which scripts could a standard tool replace?",
+  "which version pins are redundant?", or "clean up across all five lenses".
 
 Version 4 consolidates the former `legacy-cleanup` and `diagnostic-hygiene`
 skills into `complexity-sweep`; update explicit invocations and links to the

@@ -1,6 +1,6 @@
 ---
 name: renovate-maintenance
-description: Audit, verify, merge, and clean up Renovate dependency updates in the current repository. Use when asked to process Renovate PRs, clear its Renovate queue, investigate its Dependency Dashboard, or finish dependency-update maintenance without conflating it with deployment.
+description: Audit, verify, merge, and clean up Renovate dependency updates in the current repository, and own the version-pinning policy. Use when asked to process Renovate PRs, clear its Renovate queue, investigate its Dependency Dashboard, or finish dependency-update maintenance without conflating it with deployment. Also load before adding or changing any version pin, override, resolution, version ceiling, update hold or update exclusion during dependency, build or CI work, including a "fix CI" task, because new pins need operator approval.
 ---
 
 # Renovate Maintenance
@@ -75,18 +75,43 @@ trusted production state or physical hardware, read
   update breaks something, fix the code and add or repair the check that
   should have caught it (for example, build the image for every shipped
   architecture in PR CI) instead of pinning the dependency or narrowing
-  automerge. Major updates keep the shared preset's draft, no-automerge policy.
+  automerge; either of those is a new pin that needs operator approval.
+  Major updates keep the shared preset's draft, no-automerge policy.
 - Trace dashboard warnings to the exact extracted file and dependency. If the
   source is genuinely retired, remove the dead configuration and its obsolete
   exceptions instead of hiding it with a broad ignore rule. If the source
   remains intentional, document and narrowly exclude that source; this does not
-  extend to excluding minor or patch updates from automerge.
+  extend to excluding minor or patch updates from automerge. An exclusion that
+  stops updates for a dependency Renovate still manages (`enabled: false`,
+  `ignoreDeps`, a matching `packageRules` hold) is a new pin: get operator
+  approval before adding it, even when it would clear the warning.
 - When a warning depends on hosted Renovate behavior, confirm the next managed
   refresh clears it. A local lookup is useful evidence but is not the hosted
   acceptance result.
 
 ## Version pinning and sync hygiene
 
+- **New pins need the operator's approval:** Pins tend to stall updates,
+  drift and add hand-maintained steps, so an agent never introduces one on
+  its own judgment. Before adding any new pin, stop and get explicit operator
+  approval, naming the dependency, the version held, the reason, the issue
+  that will retire it, and why a code fix or a missing check cannot replace
+  it. A pin is anything that holds a dependency at, below or away from a
+  version or adds a copy of a version to keep in sync: an exact or capped
+  version in place of the preset's normal range, `overrides` or `resolutions`,
+  `allowedVersions`, `ignoreDeps`, `enabled: false`, a `packageRules` hold or
+  automerge exclusion, a duplicated version or exact-version assertion, or a
+  patch image tag where major plus digest suffices. Autonomous mode and a
+  broad "fix CI" or "clear the queue" request do not grant it. Approval is not
+  needed for version updates (Renovate PRs, including the preset's `pin` and
+  `pinDigest` updates, stay automated), for recording a new dependency's
+  version in its single owner where Renovate updates it on the normal
+  automerge path, or for removing or consolidating pins. The update exemption
+  keeps existing constraints as they are: retargeting an exact override,
+  raising or widening a ceiling, or expanding a version exclusion by hand is
+  a new pin and needs approval. The
+  [complexity-sweep](../complexity-sweep/SKILL.md) version-pinning lens
+  finds existing pins worth removing.
 - **One owner per version:** Have scripts, workflows, and Dockerfiles read from
   a single version file (such as `.terraform-version` or `.node-version`), and
   have docs link to that file instead of repeating exact version numbers. Never
