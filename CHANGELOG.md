@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.17.6](https://github.com/jlapenna/repo-tools/compare/v4.17.5...v4.17.6) (2026-12-05)
+
+
+### Bug Fixes
+
+* **renovate:** automerge pin and pinDigest updates ([#334](https://github.com/jlapenna/repo-tools/issues/334)) ([803140a](https://github.com/jlapenna/repo-tools/commit/803140a9251af4b062702bf6794a124bcf1fe564))
+
 ## [4.17.5](https://github.com/jlapenna/repo-tools/compare/v4.17.4...v4.17.5) (2026-12-05)
 
 
