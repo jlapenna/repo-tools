@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.17.4](https://github.com/jlapenna/repo-tools/compare/v4.17.3...v4.17.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies to v24.1.1 ([#330](https://github.com/jlapenna/repo-tools/issues/330)) ([374455b](https://github.com/jlapenna/repo-tools/commit/374455b29b3ae4d31b586da168a9d2448a980b71))
+* **service-repo:** clients call the HTTPS API, never SSH ([#328](https://github.com/jlapenna/repo-tools/issues/328)) ([4e329ae](https://github.com/jlapenna/repo-tools/commit/4e329aeba06414b219c01a8bce7ba9ba12c11b95))
+
 ## [4.17.3](https://github.com/jlapenna/repo-tools/compare/v4.17.2...v4.17.3) (2026-12-04)
 
 
