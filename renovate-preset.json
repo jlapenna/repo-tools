@@ -124,6 +124,12 @@
       "automergeType": "pr"
     },
     {
+      "description": "Pinning a dependency to the exact version or digest it already resolves to changes nothing that runs, so it lands like any compatible update: a ready PR that automerges once required checks pass. Without this rule Renovate left pin PRs saying 'merge this manually' (x1c#106, bambu-service#20, messages-control#164 sat approved and green), routing them to the maintainer. They keep Renovate's own Pin dependencies branch, apart from the grouped non-major PR.",
+      "matchUpdateTypes": ["pin", "pinDigest"],
+      "automerge": true,
+      "automergeType": "pr"
+    },
+    {
       "description": "Annotated pins (the annotated customManagers above) open their own PRs instead of joining the grouped non-major PR. Many sit beside a hand-pinned sha256 or a patch that Renovate cannot update, so their PR fails until an agent finishes it, and a failing grouped PR would hold back every other compatible update in the repository. A pin that passes CI still automerges.",
       "matchDepTypes": ["annotated-pin"],
       "groupName": null,
