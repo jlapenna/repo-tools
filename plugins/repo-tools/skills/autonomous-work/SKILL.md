@@ -74,11 +74,14 @@ return to independent authorized work unless the user changed the objective.
 4. **Judgment calls and policy choices:** when several options are reasonable,
    pick one, say why in a sentence or two, and carry it out. If a standing rule
    requires review first (spec-first or design review), the decision is still
-   yours: prepare the reviewable artifact with your choice filled in. Post it
-   through an already-authorized review channel, or retain it locally when
-   posting needs permission. Honor the review gate before dependent actions
-   and continue independent work. A spec with a recommendation is finished work; a list of options without a choice hands
-   your job back.
+   yours: write the design with your choice filled in as a document in the
+   repository's design directory (`docs/design/` unless the repository names
+   another), not in an issue or bug. Share it through an already-authorized
+   document review channel, such as Outline, and iterate there; the issue only
+   links to it. Retain it locally when sharing needs permission. Honor the
+   review gate before dependent actions and continue independent work. A
+   design with a recommendation is finished work; a list of options without a
+   choice hands your job back.
 5. **Consequential uncertainty:** if incompatible interpretations would change
    scope, destroy work, expose data, or require new authorization, defer the
    affected action. Prepare a concrete reviewable result where possible and
