@@ -53,7 +53,7 @@
 #   VERDICT ATTENTION <pr> <reason>             (exit 2)
 # <reason> is always a single whitespace-free token, so a consumer may parse
 # the verdict positionally. Check names are sanitized to preserve that (see
-# sanitize_names below) — real names here contain spaces ("E2E Tests").
+# check_pr below) — real names here contain spaces ("E2E Tests").
 # Reasons: dirty (needs rebase), behind (only with --strict — update
 # the branch), auto-merge-unarmed (green PR needs an explicit merge
 # disposition), checks-failed:<names> (failed OR cancelled required checks),
@@ -61,13 +61,12 @@
 # required_review_thread_resolution auto-merge waits forever; resolve them
 # per the repo's pr.md GraphQL recipe), closed-unmerged.
 #
-# Requires: gh (authenticated); lcars for the subscription. Poll cost is two
-# `gh` calls per PR per interval; the default 120s keeps that well inside
-# rate limits.
+# Requires: gh (authenticated), jq and Node.js; lcars
+# for the subscription. Each poll is one repo-pr-status GraphQL read per PR;
+# the default 120s interval keeps that well inside rate limits.
 #
 # This plugin-bundled file is the single implementation: consumer repositories
-# hold no copies, and the public package's `repo-watch-prs` bin is only a thin
-# wrapper around it. The script is fully repo-neutral (repository identity is
+# hold no copies, and the public package's `repo-watch-prs` bin points here. The script is fully repo-neutral (repository identity is
 # discovered from cwd or --repo), so no parameterization hook is needed.
 
 set -euo pipefail
@@ -130,6 +129,23 @@ cleanup_subscriptions() {
 }
 trap cleanup_subscriptions EXIT
 
+if ! command -v node >/dev/null 2>&1; then
+  echo "watch-prs: Node.js is required; install it and ensure node is on PATH" >&2
+  exit 1
+fi
+
+# Both package and plugin installs ship the classifier beside this script.
+script_path="$(node -p 'require("node:fs").realpathSync(process.argv[1])' -- "${BASH_SOURCE[0]}")"
+pr_status_mjs="$(dirname "$script_path")/repo-pr-status.mjs"
+if [ -f "$pr_status_mjs" ]; then
+  pr_status=(node "$pr_status_mjs")
+elif command -v repo-pr-status >/dev/null 2>&1; then
+  pr_status=(repo-pr-status)
+else
+  echo "watch-prs: repo-pr-status is missing; reinstall the repo-tools plugin or package" >&2
+  exit 1
+fi
+
 # Resolve owner/name once, from --repo or cwd, and pass it to every gh call.
 # Every later gh error is then a transient one worth retrying.
 if ! repo_json=$(gh repo view ${repo:+"$repo"} --json owner,name \
@@ -141,43 +157,6 @@ fi
 repo_owner="${repo_json%%/*}"
 repo_name="${repo_json##*/}"
 repo_args=(--repo "$repo_owner/$repo_name")
-
-unresolved_thread_count() {
-  # Prints the PR's unresolved review-thread count (0 on any error, so a
-  # GraphQL hiccup can never fabricate an attention verdict).
-  local counts
-  if ! counts=$(gh api graphql --paginate \
-    -F owner="$repo_owner" -F name="$repo_name" -F pr="$1" -f query='
-    query($owner: String!, $name: String!, $pr: Int!, $endCursor: String) {
-      repository(owner: $owner, name: $name) {
-        pullRequest(number: $pr) {
-          reviewThreads(first: 50, after: $endCursor) {
-            nodes { isResolved }
-            pageInfo { hasNextPage endCursor }
-          }
-        }
-      }
-    }' --jq '[.data.repository.pullRequest.reviewThreads.nodes[] | select(.isResolved | not)] | length' \
-    2>/dev/null); then
-    echo 0
-    return
-  fi
-  printf '%s\n' "$counts" | awk '{ sum += $1 } END { print sum + 0 }'
-}
-
-sanitize_names() {
-  # Reads `gh pr checks --json name,bucket` on stdin; prints the failed and
-  # cancelled check names as ONE comma-joined, whitespace-free token.
-  #
-  # GitHub check names are arbitrary strings and routinely contain spaces
-  # ("E2E Tests", "Detect affected E2E projects") — and a workflow can name a
-  # job with a newline. Interpolated raw into the verdict line, a space
-  # silently truncates <reason> for any positional parser, and a newline
-  # forges an entire extra VERDICT line. Collapsing [whitespace + comma] to
-  # `_` keeps names readable while making the delimiter unambiguous.
-  jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel")
-          | .name | gsub("[\\s,]+"; "_")] | join(",")'
-}
 
 log() {
   echo "$(date -u +%H:%M:%S) $*"
@@ -191,31 +170,46 @@ report_state() {
   fi
 }
 
-# Reads one PR once. Returns 0 when it has merged and 1 while it is waiting;
-# prints the verdict and exits 2 when it needs attention.
+# Reads one PR once through repo-pr-status, the shared one-shot classifier.
+# Returns 0 when it has merged and 1 while it is waiting; prints the verdict
+# and exits 2 when it needs attention. The watcher only adds lifecycle timing:
+# unresolved threads and an unarmed auto-merge are reported once no required
+# check is pending, and `behind` only with --strict.
 check_pr() {
-  local pr="$1" status state merge_state auto_merge_armed buckets failed_raw failed pending threads
+  local pr="$1" status fields state merge_state auto_merge_armed failed failed_raw pending threads
   [ "${merged[$pr]:-}" = "1" ] && return 0
 
-  if ! status=$(gh pr view "$pr" --json state,mergeStateStatus,autoMergeRequest \
-    --jq '[.state, .mergeStateStatus, (.autoMergeRequest != null)] | @tsv' \
-    "${repo_args[@]}" 2>/dev/null); then
-    # Transient gh/network error: report once, keep watching.
-    [ "${last[$pr]:-}" != "gh-error" ] && log "PR #$pr: gh lookup failed (will retry)"
-    last[$pr]="gh-error"
+  # repo-pr-status exits 0 (merged/ready/waiting), 2 (blocked/closed) or 3
+  # (indeterminate); only the JSON matters here.
+  status=$("${pr_status[@]}" --json --repo "$repo_owner/$repo_name" "$pr" 2>/dev/null || true)
+  # Check names are arbitrary strings ("E2E Tests", even newlines). The
+  # verdict reason must stay one whitespace-free token, so collapse
+  # [whitespace + comma] to `_`; the log line keeps the original names.
+  if ! fields=$(printf '%s' "$status" | jq -er '
+      select(.state | IN("merged", "ready", "waiting", "blocked", "closed"))
+      | if (.state | IN("merged", "closed")) then .state
+        else [.state, (.mergeState // ""), (.autoMerge != null),
+         (.requiredChecks.failed | map(gsub("[\\s,]+"; "_")) | join(",")),
+         (.requiredChecks.failed | map(gsub("\\s+"; " ")) | join(", ")),
+         .requiredChecks.pending, .unresolvedThreads] | map(tostring) | join("\u001f") end' 2>/dev/null); then
+    # Indeterminate or transient gh/network error: report once, keep watching.
+    [ "${last[$pr]:-}" != "status-error" ] && log "PR #$pr: status lookup failed (will retry)"
+    last[$pr]="status-error"
     snapshot_failed=true
     return 1
   fi
 
-  IFS=$'\t' read -r state merge_state auto_merge_armed <<<"$status"
+  # Unit-separated, not tab-separated: read collapses runs of whitespace IFS
+  # characters, which would shift the empty fields.
+  IFS=$'\x1f' read -r state merge_state auto_merge_armed failed failed_raw pending threads <<<"$fields"
 
   case "$state" in
-    MERGED)
+    merged)
       merged[$pr]=1
       log "PR #$pr: MERGED"
       return 0
       ;;
-    CLOSED)
+    closed)
       log "PR #$pr: closed without merging"
       echo "VERDICT ATTENTION $pr closed-unmerged"
       exit 2
@@ -239,31 +233,14 @@ check_pr() {
       ;;
   esac
 
-  # A cancelled required check blocks auto-merge exactly like a failed
-  # one, so both buckets are attention states (`gh pr checks` buckets:
-  # pass / fail / pending / skipping / cancel). The command exits
-  # non-zero while anything is pending or failed; only the output
-  # matters here.
-  buckets=$(gh pr checks "$pr" --required --json name,bucket "${repo_args[@]}" 2>/dev/null || true)
-  if ! printf '%s' "$buckets" | jq -e 'type == "array"' >/dev/null 2>&1; then
-    log "PR #$pr: required checks lookup failed (will retry)"
-    snapshot_failed=true
-    return 1
-  fi
-  # The human-readable log line keeps the original names; the verdict line
-  # gets sanitized ones, because `reason` must stay one token.
-  failed_raw=$(printf '%s' "$buckets" |
-    jq -r '[.[] | select(.bucket == "fail" or .bucket == "cancel") | .name] | join(", ")' 2>/dev/null || true)
-  failed=$(printf '%s' "$buckets" | sanitize_names 2>/dev/null || true)
+  # A cancelled required check blocks auto-merge exactly like a failed one;
+  # repo-pr-status reports both as failed.
   if [ -n "$failed" ]; then
     report_state "$pr" "blocked:checks-failed:$failed" \
       "OPEN:BLOCKED reason=checks-failed:$failed ($failed_raw)"
     echo "VERDICT ATTENTION $pr checks-failed:$failed"
     exit 2
   fi
-
-  pending=$(printf '%s' "$buckets" |
-    jq -r '[.[] | select(.bucket == "pending")] | length' 2>/dev/null || echo 1)
 
   if [ "$pending" != "0" ]; then
     report_state "$pr" "waiting:checks-pending:$pending" \
@@ -274,7 +251,7 @@ check_pr() {
   # A watcher is normally started after arming auto-merge, but verify that
   # precondition instead of sleeping forever when a PR was opened by a human
   # or an interactive agent. Green is not a merge disposition.
-  if [ "$pending" = "0" ] && [ "$auto_merge_armed" != "true" ]; then
+  if [ "$auto_merge_armed" != "true" ]; then
     report_state "$pr" "blocked:auto-merge-unarmed" \
       "OPEN:BLOCKED reason=auto-merge-unarmed"
     echo "VERDICT ATTENTION $pr auto-merge-unarmed"
@@ -287,14 +264,11 @@ check_pr() {
   # sleeps for good (this exact combination held three armed PRs on
   # 2026-08-11). Only fires once nothing is pending, so a review that
   # lands mid-CI doesn't exit the watch prematurely.
-  if [ "$pending" = "0" ] && [ "$merge_state" = "BLOCKED" ]; then
-    threads=$(unresolved_thread_count "$pr")
-    if [ "$threads" -gt 0 ]; then
-      report_state "$pr" "blocked:unresolved-threads:$threads" \
-        "OPEN:BLOCKED reason=unresolved-threads:$threads"
-      echo "VERDICT ATTENTION $pr unresolved-threads:$threads"
-      exit 2
-    fi
+  if [ "$merge_state" = "BLOCKED" ] && [ "$threads" -gt 0 ]; then
+    report_state "$pr" "blocked:unresolved-threads:$threads" \
+      "OPEN:BLOCKED reason=unresolved-threads:$threads"
+    echo "VERDICT ATTENTION $pr unresolved-threads:$threads"
+    exit 2
   fi
 
   # Green, armed, and not otherwise actionable. BLOCKED can still mean a

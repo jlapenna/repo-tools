@@ -53,6 +53,28 @@ test("major updates open as drafts without automerge", () => {
   assert.equal(rule?.automerge, false);
 });
 
+test("the service template auto-merges compatible bumps without overriding the major gate", () => {
+  const template = "https://github.com/jlapenna/service-template.git";
+  const policyFor = (updateType) =>
+    Object.assign(
+      {},
+      ...rules.filter(
+        (rule) =>
+          (!rule.matchManagers || rule.matchManagers.includes("copier")) &&
+          (!rule.matchPackageNames ||
+            rule.matchPackageNames.includes(template)) &&
+          (!rule.matchUpdateTypes ||
+            rule.matchUpdateTypes.includes(updateType)),
+      ),
+    );
+
+  assert.equal(policyFor("patch").groupSlug, "service-template");
+  assert.equal(policyFor("patch").automerge, true);
+  assert.equal(policyFor("minor").automerge, true);
+  assert.equal(policyFor("major").draftPR, true);
+  assert.equal(policyFor("major").automerge, false);
+});
+
 // Evaluate only the age rule's documented manager/name/source selectors, so
 // examples exercise the configured exemption scope rather than pinning strings.
 function releaseAgeFor({ packageName, sourceUrl, manager = "npm" }) {
@@ -204,4 +226,142 @@ test("vendored skills are not version-pinned by Renovate", () => {
       }
     }
   }
+});
+
+test("annotated version pins are found in .env files and workflows", () => {
+  const [manager] = preset.customManagers;
+  const pattern = new RegExp(manager.matchStrings[0]);
+  const files = (file) =>
+    manager.managerFilePatterns.some((p) =>
+      new RegExp(p.slice(1, -1)).test(file),
+    );
+  assert.ok(files("apps/runner-autoscaler/runner-image/repo-checks.env"));
+  assert.ok(files(".github/workflows/gitleaks.yml"));
+  assert.ok(!files("src/index.ts"));
+  const env = pattern.exec(
+    "# renovate: datasource=github-releases depName=gitleaks/gitleaks\nGITLEAKS_VERSION=8.30.1\n",
+  );
+  assert.equal(env?.groups.depName, "gitleaks/gitleaks");
+  assert.equal(env?.groups.currentValue, "8.30.1");
+  const yaml = pattern.exec(
+    "          # renovate: datasource=github-releases depName=hashicorp/terraform versioning=semver\n          terraform_version: 'v1.16.5'\n",
+  );
+  assert.equal(yaml?.groups.currentValue, "1.16.5");
+  assert.equal(yaml?.groups.versioning, "semver");
+  assert.equal(pattern.exec("GITLEAKS_VERSION=8.30.1\n"), null);
+});
+
+test("annotated pins also cover Dockerfiles and shell scripts", () => {
+  const [versions] = preset.customManagers;
+  const pattern = new RegExp(versions.matchStrings[0]);
+  const files = (file) =>
+    versions.managerFilePatterns.some((p) =>
+      new RegExp(p.slice(1, -1)).test(file),
+    );
+  for (const file of [
+    "Dockerfile",
+    "tools/sandbox/Dockerfile",
+    "calibre-manager/Dockerfile",
+    "images/app.dockerfile",
+    "workshop/scripts/restore-cad-tools.sh",
+  ]) {
+    assert.ok(files(file), file);
+  }
+  assert.ok(!files("Dockerfile.md/README"));
+  const dockerfile = pattern.exec(
+    "# renovate: datasource=github-releases depName=bambulab/BambuStudio versioning=loose\nARG BAMBU_STUDIO_VERSION=02.08.02.61\n",
+  );
+  assert.equal(dockerfile?.groups.currentValue, "02.08.02.61");
+  assert.equal(dockerfile?.groups.versioning, "loose");
+  const shell = pattern.exec(
+    '  # renovate: datasource=github-releases depName=twpayne/chezmoi\n  local chezmoi_version="2.72.0" chezmoi_arch\n',
+  );
+  assert.equal(shell?.groups.currentValue, "2.72.0");
+  // Release tags carry a leading v that the pinned value omits.
+  assert.equal(versions.extractVersionTemplate, "^v?(?<version>.+)$");
+});
+
+test("annotated commit pins track a branch head or a tag's commit", () => {
+  const commits = preset.customManagers[1];
+  const pattern = new RegExp(commits.matchStrings[0]);
+  const branch = pattern.exec(
+    "# renovate: datasource=git-refs depName=https://github.com/redis/redis branch=7.2\nrevision=7b675ccb1edec68a2fb228043d8fb9772ff93094\n",
+  );
+  assert.equal(branch?.groups.datasource, "git-refs");
+  assert.equal(
+    branch?.groups.depName,
+    "https://github.com/redis/redis",
+  );
+  assert.equal(branch?.groups.currentValue, "7.2");
+  assert.equal(
+    branch?.groups.currentDigest,
+    "7b675ccb1edec68a2fb228043d8fb9772ff93094",
+  );
+  const tag = pattern.exec(
+    "# renovate: datasource=github-tags depName=voska/bambu tag=v0.3.0\nARG BAMBU_COMMIT=fb87bfaee870d4d9b05262fc386a644b7c395c5c\n",
+  );
+  assert.equal(branch?.groups.branch, "branch");
+  assert.equal(tag?.groups.branch, undefined);
+  assert.equal(
+    commits.versioningTemplate,
+    "{{#if branch}}exact{{else}}semver-coerced{{/if}}",
+  );
+  assert.equal(tag?.groups.currentValue, "v0.3.0");
+  assert.equal(
+    tag?.groups.currentDigest,
+    "fb87bfaee870d4d9b05262fc386a644b7c395c5c",
+  );
+  assert.deepEqual(
+    commits.managerFilePatterns,
+    preset.customManagers[0].managerFilePatterns,
+  );
+  // A version annotation without branch= or tag= belongs to the version manager alone.
+  assert.equal(
+    pattern.exec(
+      "# renovate: datasource=github-releases depName=gitleaks/gitleaks\nGITLEAKS_VERSION=8.30.1\n",
+    ),
+    null,
+  );
+  assert.equal(
+    new RegExp(preset.customManagers[0].matchStrings[0]).exec(branch.input),
+    null,
+  );
+});
+
+test("annotated pins open their own PRs, outside the grouped non-major PR", () => {
+  for (const manager of preset.customManagers) {
+    assert.equal(manager.depTypeTemplate, "annotated-pin");
+  }
+  const group = rules.findIndex((r) => r.groupSlug === "all-minor-patch");
+  const own = rules.findIndex((r) =>
+    r.matchDepTypes?.includes("annotated-pin"),
+  );
+  assert.ok(own > group, "the ungrouping rule must follow the group rule");
+  assert.equal(rules[own].groupName, null);
+  assert.equal(rules[own].groupSlug, null);
+  assert.equal(rules[own].automerge, undefined);
+});
+
+test("hashed download pins move the release tag and the asset sha256 together", () => {
+  const hashed = preset.customManagers[2];
+  const pattern = new RegExp(hashed.matchStrings[0]);
+  const block = pattern.exec(
+    "      # renovate-sha256: datasource=github-release-attachments depName=gitleaks/gitleaks\n      GITLEAKS_VERSION: v8.30.1\n      GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb\n",
+  );
+  assert.equal(block?.groups.datasource, "github-release-attachments");
+  assert.equal(block?.groups.currentValue, "v8.30.1");
+  assert.equal(
+    block?.groups.currentDigest,
+    "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb",
+  );
+  assert.equal(hashed.depTypeTemplate, "annotated-pin");
+  // The renovate-sha256 marker keeps the version-only manager from extracting the same pin twice.
+  assert.equal(
+    new RegExp(preset.customManagers[0].matchStrings[0]).exec(block.input),
+    null,
+  );
+  assert.equal(
+    new RegExp(preset.customManagers[1].matchStrings[0]).exec(block.input),
+    null,
+  );
 });

@@ -9,9 +9,8 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | Name | Source |
 | --- | --- |
 | repo-adopt | [bin/adopt.mjs](../bin/adopt.mjs) |
-| repo-adopt-agent-identity | [bin/adopt-agent-identity.sh](../bin/adopt-agent-identity.sh) |
 | repo-audit-branches | [bin/audit-branches.sh](../bin/audit-branches.sh) |
-| repo-autonomous-work-hook | [bin/autonomous-work-hook.mjs](../bin/autonomous-work-hook.mjs) |
+| repo-autonomous-work-hook | [plugins/repo-tools/scripts/repo-autonomous-work-hook.mjs](../plugins/repo-tools/scripts/repo-autonomous-work-hook.mjs) |
 | repo-check-dependencies | [bin/check-dependencies.sh](../bin/check-dependencies.sh) |
 | repo-check-runner-labels | [bin/check-runner-labels.mjs](../bin/check-runner-labels.mjs) |
 | repo-check-schedules | [bin/check-schedules.mjs](../bin/check-schedules.mjs) |
@@ -19,19 +18,20 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | repo-doctor | [bin/doctor.mjs](../bin/doctor.mjs) |
 | repo-eval-history | [bin/eval-history.mjs](../bin/eval-history.mjs) |
 | repo-github-app-token | [bin/github-app-token.mjs](../bin/github-app-token.mjs) |
-| repo-hindsight-dream | [bin/hindsight-dream.mjs](../bin/hindsight-dream.mjs) |
+| repo-hindsight-dream | [plugins/repo-tools/scripts/repo-hindsight-dream.mjs](../plugins/repo-tools/scripts/repo-hindsight-dream.mjs) |
 | repo-install-husky-hooks | [bin/install-husky-hooks.sh](../bin/install-husky-hooks.sh) |
 | repo-nx | [bin/nx.sh](../bin/nx.sh) |
-| repo-pr-status | [bin/pr-status.mjs](../bin/pr-status.mjs) |
+| repo-pr-status | [plugins/repo-tools/scripts/repo-pr-status.mjs](../plugins/repo-tools/scripts/repo-pr-status.mjs) |
 | repo-prune-merged-worktrees | [bin/prune-merged-worktrees.sh](../bin/prune-merged-worktrees.sh) |
 | repo-require-worktree | [bin/require-feature-worktree.sh](../bin/require-feature-worktree.sh) |
 | repo-restore-worktree | [bin/restore-worktree.sh](../bin/restore-worktree.sh) |
 | repo-safe-remove-worktree | [bin/safe-remove-worktree.sh](../bin/safe-remove-worktree.sh) |
 | repo-scan-live-processes | [bin/scan-live-processes.sh](../bin/scan-live-processes.sh) |
-| repo-set-tmux-task-title | [bin/set-tmux-task-title.mjs](../bin/set-tmux-task-title.mjs) |
+| repo-set-tmux-task-title | [plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs](../plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs) |
 | repo-skill-evals | [bin/skill-evals.mjs](../bin/skill-evals.mjs) |
+| repo-skill-evals-job | [bin/skill-evals-job.mjs](../bin/skill-evals-job.mjs) |
 | repo-sweep-worktrees | [bin/sweep-worktrees.sh](../bin/sweep-worktrees.sh) |
-| repo-watch-prs | [bin/watch-prs.sh](../bin/watch-prs.sh) |
+| repo-watch-prs | [plugins/repo-tools/scripts/repo-watch-prs.sh](../plugins/repo-tools/scripts/repo-watch-prs.sh) |
 
 ## Skills
 
@@ -44,6 +44,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | hindsight-dream | [plugins/repo-tools/skills/hindsight-dream/SKILL.md](../plugins/repo-tools/skills/hindsight-dream/SKILL.md) |
 | land-pr | [plugins/repo-tools/skills/land-pr/SKILL.md](../plugins/repo-tools/skills/land-pr/SKILL.md) |
 | renovate-maintenance | [plugins/repo-tools/skills/renovate-maintenance/SKILL.md](../plugins/repo-tools/skills/renovate-maintenance/SKILL.md) |
+| service-repo | [plugins/repo-tools/skills/service-repo/SKILL.md](../plugins/repo-tools/skills/service-repo/SKILL.md) |
 | skill-evals | [plugins/repo-tools/skills/skill-evals/SKILL.md](../plugins/repo-tools/skills/skill-evals/SKILL.md) |
 | testing-policy | [plugins/repo-tools/skills/testing-policy/SKILL.md](../plugins/repo-tools/skills/testing-policy/SKILL.md) |
 | worktree-hygiene | [plugins/repo-tools/skills/worktree-hygiene/SKILL.md](../plugins/repo-tools/skills/worktree-hygiene/SKILL.md) |

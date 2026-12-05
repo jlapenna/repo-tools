@@ -1,0 +1,30 @@
+# Changelog
+
+## [4.17.4](https://github.com/jlapenna/repo-tools/compare/v4.17.3...v4.17.4) (2026-12-05)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies to v24.1.1 ([#330](https://github.com/jlapenna/repo-tools/issues/330)) ([374455b](https://github.com/jlapenna/repo-tools/commit/374455b29b3ae4d31b586da168a9d2448a980b71))
+* **service-repo:** clients call the HTTPS API, never SSH ([#328](https://github.com/jlapenna/repo-tools/issues/328)) ([4e329ae](https://github.com/jlapenna/repo-tools/commit/4e329aeba06414b219c01a8bce7ba9ba12c11b95))
+
+## [4.17.3](https://github.com/jlapenna/repo-tools/compare/v4.17.2...v4.17.3) (2026-12-04)
+
+
+### Bug Fixes
+
+* **renovate:** isolate Copier update branches by version ([#325](https://github.com/jlapenna/repo-tools/issues/325)) ([8a1a983](https://github.com/jlapenna/repo-tools/commit/8a1a98305c3cdd534354d8bd9498a9560affe926))
+
+## [4.17.2](https://github.com/jlapenna/repo-tools/compare/v4.17.1...v4.17.2) (2026-12-04)
+
+
+### Bug Fixes
+
+* **deps:** update dependency @agentclientprotocol/sdk to v2.12.1 ([#322](https://github.com/jlapenna/repo-tools/issues/322)) ([9c0865d](https://github.com/jlapenna/repo-tools/commit/9c0865d589c3f80a9f65d21b353716f27a2f0ec1))
+
+## [4.17.1](https://github.com/jlapenna/repo-tools/compare/v4.17.0...v4.17.1) (2026-12-04)
+
+
+### Bug Fixes
+
+* **watch-prs:** classify PRs with repo-pr-status ([#320](https://github.com/jlapenna/repo-tools/issues/320)) ([2e33f06](https://github.com/jlapenna/repo-tools/commit/2e33f06fae394be9255891d5e679ec97356e1e29))

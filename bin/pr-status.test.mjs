@@ -9,7 +9,7 @@ import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 
-const script = fileURLToPath(new URL('./pr-status.mjs', import.meta.url));
+const script = fileURLToPath(new URL('../plugins/repo-tools/scripts/repo-pr-status.mjs', import.meta.url));
 const tmp = mkdtempSync(path.join(tmpdir(), 'pr-status-'));
 after(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -89,6 +89,34 @@ test('failed or cancelled required checks block with one-token names', () => {
   assert.equal(json.reasons[0], 'checks-failed:E2E_Tests,verify,ci/legacy');
 });
 
+test('newest checks replace superseded results without merging distinct workflows or events', () => {
+  const old = '2026-12-04T01:00:00Z';
+  const newer = '2026-12-04T02:00:00Z';
+  const workflowCheck = (workflow, event, status, conclusion, startedAt, createdAt) => ({
+    ...check('verify', status, conclusion),
+    startedAt,
+    checkSuite: { workflowRun: { workflow: { name: workflow }, event, createdAt } },
+  });
+  const contexts = [
+    workflowCheck('CI', 'pull_request', 'COMPLETED', 'CANCELLED', old, old),
+    workflowCheck('CI', 'pull_request', 'QUEUED', null, null, newer),
+    workflowCheck('CI', 'push', 'COMPLETED', 'SUCCESS', old, old),
+    workflowCheck('Other CI', 'pull_request', 'COMPLETED', 'SUCCESS', old, old),
+    { __typename: 'StatusContext', context: 'verify', state: 'SUCCESS', createdAt: newer, isRequired: true },
+    { __typename: 'StatusContext', context: 'verify', state: 'ERROR', createdAt: old, isRequired: true },
+  ];
+  const waiting = run(prBody({ contexts }));
+  assert.equal(waiting.status, 0);
+  assert.equal(waiting.json.state, 'waiting');
+  assert.deepEqual(waiting.json.requiredChecks, { total: 4, passed: 3, pending: 1, failed: [] });
+
+  contexts[1] = workflowCheck('CI', 'pull_request', 'COMPLETED', 'SUCCESS', newer, newer);
+  const ready = run(prBody({ contexts: contexts.reverse() }));
+  assert.equal(ready.status, 0);
+  assert.equal(ready.json.state, 'ready');
+  assert.deepEqual(ready.json.requiredChecks, { total: 4, passed: 4, pending: 0, failed: [] });
+});
+
 test('conflicting PR is blocked as dirty', () => {
   const { status, json } = run(prBody({ mergeable: 'CONFLICTING', mergeStateStatus: 'DIRTY' }));
   assert.equal(status, 2);
@@ -115,6 +143,39 @@ test('merged PRs succeed and closed PRs need attention', () => {
   const closed = run(prBody({ state: 'CLOSED' }));
   assert.equal(closed.status, 2);
   assert.deepEqual(closed.json.reasons, ['closed-unmerged']);
+});
+
+test('terminal state is conclusive even when checks or threads are incomplete', () => {
+  const merged = prBody({ state: 'MERGED' });
+  merged.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage = true;
+  const mergedResult = run(merged);
+  assert.equal(mergedResult.status, 0);
+  assert.equal(mergedResult.json.state, 'merged');
+  assert.equal(mergedResult.json.requiredChecks, null);
+  assert.match(run(merged, { args: ['7'] }).stdout, /required checks unavailable/);
+
+  const closed = prBody({
+    state: 'CLOSED',
+    commitOid: 'b'.repeat(40),
+    reviewThreads: { pageInfo: { hasNextPage: true }, nodes: [] },
+  });
+  const closedResult = run(closed);
+  assert.equal(closedResult.status, 2);
+  assert.equal(closedResult.json.state, 'closed');
+  assert.deepEqual(closedResult.json.reasons, ['closed-unmerged']);
+  assert.equal(closedResult.json.requiredChecks, null);
+  assert.equal(closedResult.json.unresolvedThreads, null);
+});
+
+test('open PRs with paginated checks or threads are indeterminate', () => {
+  const checks = prBody();
+  checks.data.repository.pullRequest.commits.nodes[0].commit.statusCheckRollup.contexts.pageInfo.hasNextPage = true;
+  const threads = prBody({ reviewThreads: { pageInfo: { hasNextPage: true }, nodes: [] } });
+  for (const body of [checks, threads]) {
+    const { status, json } = run(body);
+    assert.equal(status, 3);
+    assert.equal(json.state, 'indeterminate');
+  }
 });
 
 test('checks from a stale commit are indeterminate, not green', () => {

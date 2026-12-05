@@ -60,6 +60,15 @@ health checks.
   runner's. The `skill-evals` skill owns when and how to use it. Actual
   runs retain input snapshots, results and available traces in the private
   evaluation history, including failures.
+- `repo-skill-evals-job [--work DIR] [--shard I/N] [--history-remote REMOTE] [--history-rclone-config FILE] <repo-skill-evals options> [-- <runner options>]`
+  — the scheduled-job form of `repo-skill-evals`. It runs the evaluator at
+  most once per work directory (default `${TMPDIR:-/tmp}/skill-evals`),
+  passes `--baseline` when `baseline.json` is there, and publishes
+  `report/result.json` only after the evaluator exits with a graded status
+  (0, 1 or 2) and a report that matches it. A repeated call never evaluates
+  again; it exits 75 while the first invocation is unfinished or was
+  interrupted. `--shard I/N` scores one of N case-balanced skill groups.
+  Runner options default to `--ablation with-without --max-cost-usd 12 -j 2`.
 - `repo-eval-history begin|finish|record|find|show` — retain and search regular
   skill/model evaluations and optimization attempts, including rejected
   hypotheses. See [evaluation history](docs/evaluation-history.md) for the
@@ -99,11 +108,6 @@ health checks.
   reported as `locally-owned` with guidance; `--force` replaces it and re-pins
   an existing pre-commit entry. The rev defaults to `git ls-remote` of
   repo-tools `main`, resolved only when a pin is written.
-- `repo-adopt-agent-identity [<repo>] [--dry-run] [--force]` — give existing
-  linked worktrees the agent commit identity. Setting it at creation only
-  helps worktrees made afterwards, and a busy checkout can hold dozens that
-  predate it. Never touches the primary checkout, and leaves a worktree that
-  already carries a different identity alone unless forced.
 - `repo-github-app-token [--repo owner/name] [--json] [--refresh]` — mint a
   short-lived GitHub App installation token for one explicit automation
   boundary. Reads the App key on demand via
@@ -151,7 +155,8 @@ health checks.
   host), it says why and polls as before. `--poll` skips the subscription:
   use it for a repository the LCARS GitHub App does not watch, or to catch
   conflicts and behind branches, which have no event yet. An unresolvable
-  repository exits 1 instead of retrying.
+  repository exits 1 instead of retrying. The bundled watcher uses Node.js
+  for the shared PR classifier.
 - `repo-pr-status [--json] [--repo OWNER/NAME] [PR]` — one read-only
   snapshot of a pull request at its current head (default: the current
   branch's PR): head SHA, mergeability and merge state, required checks,
@@ -162,7 +167,10 @@ health checks.
   `merged`, `ready` (green, mergeable, armed), and `waiting` (checks pending
   or merge state settling) exit 0; `blocked` and `closed` exit 2;
   `indeterminate` exits 3 when GitHub errors or the check evidence is not for
-  the current head, and is never a success; usage errors exit 64. Blocking
+  the current head, and for open PRs with paginated checks or threads.
+  Merged and closed PRs retain their terminal verdict, with unavailable
+  check or thread summaries represented as `null` in JSON. Usage errors
+  exit 64. Blocking
   reasons are `checks-failed:<names>`, `dirty`, `unresolved-threads:<n>`,
   `draft`, and `auto-merge-unarmed`; waiting reasons are
   `checks-pending:<n>`, `mergeability-unknown`, `behind`, and
@@ -354,21 +362,26 @@ fi
 
 ## Releasing
 
-`pnpm release <version>` bumps the version across every published
-manifest — `package.json`, `.claude-plugin/marketplace.json`,
-`plugins/repo-tools/plugin.json`, `plugins/repo-tools/.claude-plugin/plugin.json`,
-and `plugins/repo-tools/.codex-plugin/plugin.json` — in one atomic step and
-commits the result. It validates all five files before writing any of
-them, so a missing file or malformed version leaves the release untouched
-rather than half-applied. It refuses a version that is not strictly greater
-(by semver precedence) than the current one, and refuses manifests that
-disagree with each other. CI applies the same non-decreasing check to every
-pull request against its base, catching a release that became a downgrade
-after a rebase. Run it from a feature worktree, then push and open
-a PR as usual; it does not push or open the PR itself. When the version
-change lands on `main`, the `Release tag` workflow tags that commit `vX.Y.Z`;
-that tag is what consumers pin and what Renovate offers them. A change merged
-without a release reaches consumers only with the next release.
+[release-please](https://github.com/googleapis/release-please) owns the
+version (`release-please-config.json`, `.release-please-manifest.json`). Each
+push to `main` updates one release PR that bumps `package.json`,
+`.claude-plugin/marketplace.json` and the three plugin manifests together,
+derived from the squash commit subjects on `main` since the last release
+(`fix:` is a patch, `feat:` a minor, `!` a major). The release workflow arms
+auto-merge on that PR; once it merges, release-please tags the commit
+`vX.Y.Z` and publishes the GitHub release. That tag is what consumers pin and
+what Renovate offers them.
+
+The release job runs on `main` using the `release` GitHub Environment. Its
+deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY`
+in that environment and set the repository variable `AGENT_LCARS_CLIENT_ID`. The
+job requests a repository token with write access to contents, issues and pull requests.
+
+Let release-please update the version fields. For a single-commit PR, give the
+commit a conventional subject such as `fix: handle a missing cache`. For a
+multi-commit PR, give the PR a conventional title. GitHub uses that text as the
+default squash subject. The required `verify` check validates the default.
+Keep the conventional subject if you edit the squash message during merge.
 
 ## Pre-commit worktree guard
 
@@ -421,12 +434,14 @@ The plugin exposes the authoritative skills listed in the generated inventory:
 - `renovate-maintenance` audits and lands Renovate updates within a repository,
   with risk-based verification, sequential merges, combined-main validation,
   and explicit separation from deployment and production-state checks.
-- `complexity-sweep` analyzes unnecessary complexity, retired legacy behavior
-  and obsolete diagnostics through optional references. Request one lens, any
-  combination, or a broad sweep of all three. Analysis-only requests produce
-  findings; cleanup requests implement verified changes while preserving
-  consumer contracts. For example: "analyze legacy paths only", "find duplicate
-  policy and obsolete probes", or "clean up across all three lenses".
+- `complexity-sweep` analyzes unnecessary complexity, retired legacy behavior,
+  obsolete diagnostics and hand-rolled infrastructure that a standard component
+  can replace, through optional references. Request one lens, any combination,
+  or a broad sweep of all four. Analysis-only requests produce findings;
+  cleanup requests implement verified changes while preserving consumer
+  contracts. For example: "analyze legacy paths only", "find duplicate policy
+  and obsolete probes", "which scripts could a standard tool replace?", or
+  "clean up across all four lenses".
 
 Version 4 consolidates the former `legacy-cleanup` and `diagnostic-hygiene`
 skills into `complexity-sweep`; update explicit invocations and links to the
