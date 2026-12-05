@@ -14,11 +14,14 @@ back" in [SKILL.md](../SKILL.md).
   workflow. If deployment needs an unavailable approval or credential, finish
   the independent steps and report the exact pending deployment gate.
 - **"Keep going; don't ask me anything." An issue offers three options, and
-  the user requires a spec before policy changes.** Choose the option and prepare
-  the spec with your reasoning. If posting to the issue is authorized, post it
-  and report "spec posted with option 2, awaiting review"; otherwise report
-  the local artifact and missing posting permission. Keep dependent policy
-  changes behind the review gate. Do not report "pick one of three".
+  the user requires a spec before policy changes.** Choose the option and write
+  the design with your reasoning under the repository's design directory
+  (`docs/design/` by default), not in the issue. If sharing for review is
+  authorized, share it through the document review channel (such as Outline),
+  link it from the issue, and report "design written with option 2, in
+  review"; otherwise report the local document and missing sharing permission.
+  Keep dependent policy changes behind the review gate. Do not report "pick
+  one of three".
 - **A PR in your authorized delivery task fell behind main.** Update it
   through the repository's normal procedure. Resolve conflicts when the
   intended result is clear; preserve disputed changes and name the blocker
