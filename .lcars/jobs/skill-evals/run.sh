@@ -12,7 +12,7 @@ mkdir -p "$work"
 # only its own cases. It is chosen before the invocation starts so a bad value cannot strand one.
 shard=''
 if [ -n "${SKILL_EVALS_SHARD:-}" ]; then
-  if command -v repo-skill-evals >/dev/null 2>&1; then list="$(repo-skill-evals --root plugins/repo-tools/skills --list --json)"; else list="$(node /opt/repo-tools/bin/skill-evals.mjs --root plugins/repo-tools/skills --list --json)"; fi
+  if command -v repo-skill-evals >/dev/null 2>&1; then list="$(repo-skill-evals --root plugins/repo-tools/skills --evals-root evals --list --json)"; else list="$(node /opt/repo-tools/bin/skill-evals.mjs --root plugins/repo-tools/skills --evals-root evals --list --json)"; fi
   shard="$(printf '%s' "$list" | node --input-type=module -e '
 import {readFileSync} from "node:fs";
 const m = /^([1-9][0-9]*)\/([1-9][0-9]*)$/.exec(process.argv[1] ?? "");
@@ -27,7 +27,7 @@ console.log(mine.join("\n"));
 ' "$SKILL_EVALS_SHARD")"
 fi
 if mkdir "$state" 2>/dev/null; then
-  set -- --root plugins/repo-tools/skills --json --out "$work/run" --report "$state/report"
+  set -- --root plugins/repo-tools/skills --evals-root evals --json --out "$work/run" --report "$state/report"
   for skill in $shard; do set -- "$@" --skill "$skill"; done
   if [ -f "$work/baseline.json" ]; then
     set -- "$@" --baseline "$work/baseline.json"

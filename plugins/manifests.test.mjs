@@ -126,6 +126,12 @@ test('repo-tools plugin bundles the executable auto-merge watcher referenced by 
   assert.match(prsUsage.stderr, /^usage: watch-prs\.sh/m);
 });
 
+test('the plugin delivers no skill evals: they live in the repository evals/ directory', () => {
+  const skills = join(root, 'plugins/repo-tools/skills');
+  const shipped = readdirSync(skills).filter((skill) => existsSync(join(skills, skill, 'evals')));
+  assert.deepEqual(shipped, [], 'move these to evals/<skill>/; a consumer installing the plugin receives everything under a skill directory');
+});
+
 test('repo-tools plugin wires the autonomous-work stall hook across Claude Code, Codex, Antigravity, and OpenCode', async () => {
   const pluginRoot = join(root, 'plugins/repo-tools');
   const hookLauncher = join(pluginRoot, 'scripts/run-autonomous-work-hook.sh');
@@ -194,7 +200,7 @@ test('repo-tools plugin wires the autonomous-work stall hook across Claude Code,
   const dreamSkill = readFileSync(join(pluginRoot, 'skills/hindsight-dream/SKILL.md'), 'utf8');
   assert.match(dreamSkill, /scripts\/repo-hindsight-dream\.mjs/);
   assert.doesNotMatch(dreamSkill, /LCARS_SESSION_ID/);
-  const dreamEvals = readFileSync(join(pluginRoot, 'skills/hindsight-dream/evals/evals.json'), 'utf8');
+  const dreamEvals = readFileSync(join(root, 'evals/hindsight-dream/evals.json'), 'utf8');
   assert.doesNotMatch(dreamEvals, /LCARS_SESSION_ID/);
   const dreamHelp = spawnSync(process.execPath, [dreamScript, '--help'], {
     cwd: pluginRoot,
