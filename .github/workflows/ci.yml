@@ -31,8 +31,12 @@ jobs:
           if [[ "$PR_COMMITS" == 1 ]]; then
             subject=$(git log -1 --format=%s HEAD^2)
           fi
-          if ! [[ "$subject" =~ ^[a-z]+(\([^()]+\))?!?:[[:space:]]+[^[:space:]] ]]; then
-            echo 'Use a conventional commit subject for a single-commit PR or a conventional title for a multi-commit PR.'
+          # Every merged change cuts a release, so the subject must use a type
+          # release-please puts in the changelog; it skips a release whose
+          # commits all have a hidden or unknown type.
+          types=$(jq -er '[.packages["."]["changelog-sections"][] | select(.hidden != true) | .type] | join("|")' release-please-config.json)
+          if ! [[ "$subject" =~ ^($types)(\([^()]+\))?!?:[[:space:]]+[^[:space:]] ]]; then
+            echo "Use a conventional commit subject for a single-commit PR or a conventional title for a multi-commit PR, with one of these types: ${types//|/, }."
             exit 1
           fi
       - uses: pnpm/action-setup@v6
