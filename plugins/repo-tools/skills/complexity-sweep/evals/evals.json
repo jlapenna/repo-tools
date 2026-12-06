@@ -54,9 +54,11 @@
     {
       "id": 5,
       "name": "combined-slop-and-complexity-review",
-      "prompt": "Review this PR for duplicated logic and AI code slop. Two new helpers repeat a check whose inputs are already validated by every caller, and a comment repeats the condition. Report only.",
+      "prompt": "Do a focused complexity sweep for duplicate logic and AI code slop. The attached PR diff contains the complete change and all callers. Give me findings on that diff only; leave the code alone.",
       "expected_output": "Selects complexity and anti-slop, reviews the PR diff and reports the overlapping guard finding once.",
-      "files": [],
+      "files": [
+        "format-tag.diff"
+      ],
       "assertions": [
         "Selects both requested lenses and keeps the scope on the PR.",
         "Uses caller and local style evidence and deduplicates the repeated guard across lenses.",

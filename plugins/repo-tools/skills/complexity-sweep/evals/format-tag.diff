@@ -1,0 +1,22 @@
+diff --git a/labels.py b/labels.py
+--- a/labels.py
++++ b/labels.py
+@@ -1,4 +1,18 @@
++def _short_label(tag):
++    if not isinstance(tag, str):
++        raise ValueError("invalid tag")
++    return tag.lower()
++
++
++def _long_label(tag):
++    if not isinstance(tag, str):
++        raise ValueError("invalid tag")
++    return tag.upper()
++
++
+ def labels(tag):
++    # Check whether the tag is a string.
+     if not isinstance(tag, str):
+         raise ValueError("invalid tag")
+-    return tag.lower(), tag.upper()
++    return _short_label(tag), _long_label(tag)
