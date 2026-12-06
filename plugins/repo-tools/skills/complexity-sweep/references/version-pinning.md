@@ -14,6 +14,11 @@ dependency's version in its single owner (manifest, lockfile, version file,
 an annotated `ARG`) where Renovate updates it on the shared preset's normal
 automerge path is not a pin for this lens; that is how updates stay automated.
 
+An external service held at a version is a pin too: a model id with a release
+in it where the provider or gateway offers a floating alias, an API version
+string, an installed extension. For a complete list across a repository, run
+the [pin census](pin-census.md).
+
 ## What to look for
 
 Pins cost every update: each one is a place an update can stall, drift or
@@ -38,6 +43,16 @@ need a hand edit. Common shapes:
   exact tool-version assertions in tests, readiness scripts or Dockerfiles;
   exact patch image tags where major plus digest suffices; minor or patch
   updates excluded from automerge.
+- **Unmanaged versions:** a version no automated system can bump: a tool
+  version in a workflow `env` with no Renovate annotation, a git tag or
+  commit Renovate does not see, a base digest copied from another
+  repository, a dated package snapshot, an extension or model id nothing
+  watches. These are findings even when the hold itself is justified.
+- **Pinned services:** a dated model release in a constant, default or
+  deployment file while sibling call sites follow an alias; an API version
+  option that overrides the SDK's own; two different versions of one API in
+  the same repository; a price or calibration table keyed by an exact model
+  release.
 
 ## Evidence row
 
@@ -52,10 +67,15 @@ open issue documents needs that citation and a KEEP, not a full row.
   the pin blocks: the upstream issue's state, the advisory's affected range,
   the current lockfile resolution, the consumer that needed it.
 - **Owner after the cut:** the single place the version lives once copies
-  are removed, and the Renovate path that keeps it current.
+  are removed, and the automated updater that keeps it current (for example
+  Renovate, a registry watcher such as Watchtower, or a provider's floating
+  alias). A
+  version with no updater is not finished.
 - **Verdict:** REMOVE (the hold is no longer needed), CONSOLIDATE (keep one
   owner, delete the copies), SIMPLIFY (replace custom machinery with the
-  preset's annotation or a native option) or KEEP (a live, documented reason).
+  preset's annotation or a native option) or KEEP (a live, documented reason
+  and an automated updater that moves it). A justified hold nothing can bump
+  is SIMPLIFY, not KEEP: give it an update path.
 
 A false premise is common: verify the claimed incompatibility against the
 current dependency source or release notes rather than the pin's comment. A

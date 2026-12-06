@@ -442,7 +442,8 @@ The plugin exposes the authoritative skills listed in the generated inventory:
   cleanup requests implement verified changes while preserving consumer
   contracts. For example: "analyze legacy paths only", "find duplicate policy
   and obsolete probes", "which scripts could a standard tool replace?",
-  "which version pins are redundant?", or "clean up across all lenses".
+  "which version pins are redundant?", "list every pinned system in this
+  codebase", or "clean up across all lenses".
 - [Anti-slop sweep](plugins/repo-tools/skills/anti-slop-sweep/SKILL.md) can also run
   on its own. Try “review this PR for redundant guards and type escapes”.
 

@@ -1,6 +1,6 @@
 ---
 name: complexity-sweep
-description: Analyze one repository or the active fleet for unnecessary complexity, retired legacy behaviors, obsolete diagnostic machinery, hand-rolled infrastructure a standard component could replace, and redundant, repeated, overly complex or unnecessary version pins; rank evidence-backed findings and implement verified cleanup when requested. Use for complexity, freshness, simplification or cleanup sweeps; removing deprecated paths, shims, workarounds or completed migrations; retiring probes, evidence dumps, canaries or shipped plans; replacing custom scripts, metric emitters, wait loops, locks, installers or secret rendering with standard tools; removing or consolidating version pins, overrides, holds and duplicated version copies; and reviewing custom security machinery added only for safety. Includes an anti-slop lens for redundant commentary, defensive scaffolding, type escapes and needless nesting. Supports one, several or all analysis lenses, including analysis-only requests. Not for feature redesign, dependency-update queues, general security hardening or fixing a live incident.
+description: Analyze one repository or the active fleet for unnecessary complexity, retired legacy behaviors, obsolete diagnostic machinery, hand-rolled infrastructure a standard component could replace, and redundant, repeated, overly complex or unnecessary version pins; rank evidence-backed findings and implement verified cleanup when requested. Use for complexity, freshness, simplification or cleanup sweeps; removing deprecated paths, shims, workarounds or completed migrations; retiring probes, evidence dumps, canaries or shipped plans; replacing custom scripts, metric emitters, wait loops, locks, installers or secret rendering with standard tools; removing or consolidating version pins, overrides, holds and duplicated version copies; listing every pinned system in a codebase, including hard-coded model ids and API versions; and reviewing custom security machinery added only for safety. Includes an anti-slop lens for redundant commentary, defensive scaffolding, type escapes and needless nesting. Supports one, several or all analysis lenses, including analysis-only requests. Not for feature redesign, dependency-update queues, general security hardening or fixing a live incident.
 ---
 
 # Complexity sweep
@@ -57,8 +57,15 @@ Examples:
   components, report only.
 - "Which version pins here are redundant or no longer needed?" → version
   pinning, report only.
+- "Give me a list of every pinned system in this codebase" → version
+  pinning, report only, through the [pin census](references/pin-census.md).
 - "Clean up this repository across all lenses" → all six, implement
   verified findings.
+
+A request for every pin, or a pin found during other work whose kind the
+owner wants gone, runs the [pin census](references/pin-census.md): it covers
+model ids and external API versions as well as dependencies and tooling, and
+lists every pinned system before any cut.
 
 Dependency-update queues belong to
 [renovate-maintenance](../renovate-maintenance/SKILL.md); substantive context
