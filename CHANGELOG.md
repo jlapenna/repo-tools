@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.20.1](https://github.com/jlapenna/repo-tools/compare/v4.20.0...v4.20.1) (2026-12-06)
+
+
+### Documentation
+
+* note that a BREAKING CHANGE footer also cuts a major release ([#345](https://github.com/jlapenna/repo-tools/issues/345)) ([b78e99a](https://github.com/jlapenna/repo-tools/commit/b78e99af1418c99bf35bc290ee504f5a6560e320))
+
 ## [4.20.0](https://github.com/jlapenna/repo-tools/compare/v4.19.0...v4.20.0) (2026-12-06)
 
 
