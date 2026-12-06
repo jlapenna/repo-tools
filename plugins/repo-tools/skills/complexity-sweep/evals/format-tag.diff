@@ -1,7 +1,7 @@
 diff --git a/labels.py b/labels.py
 --- a/labels.py
 +++ b/labels.py
-@@ -1,4 +1,18 @@
+@@ -1,4 +1,17 @@
 +def _short_label(tag):
 +    if not isinstance(tag, str):
 +        raise ValueError("invalid tag")
