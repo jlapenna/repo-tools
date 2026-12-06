@@ -7,6 +7,16 @@
 
 * **skills:** add a pin census workflow and require an automated updater for every version ([#341](https://github.com/jlapenna/repo-tools/issues/341)) ([0345599](https://github.com/jlapenna/repo-tools/commit/03455998789de02a76020c93b108bc0059552fa4))
 
+
+### Tests
+
+* grade the concrete guard and comment findings in the sweep fixture ([#340](https://github.com/jlapenna/repo-tools/issues/340)) ([23eed24](https://github.com/jlapenna/repo-tools/commit/23eed24b6793e575d4d465a09b0cf94b3cdced0a))
+
+
+### Continuous Integration
+
+* cut a release for every merged change ([#343](https://github.com/jlapenna/repo-tools/issues/343)) ([3116843](https://github.com/jlapenna/repo-tools/commit/311684303f4bbf7909cd35b78a4315b81fe7dd68))
+
 ## [4.19.0](https://github.com/jlapenna/repo-tools/compare/v4.18.0...v4.19.0) (2026-12-06)
 
 
