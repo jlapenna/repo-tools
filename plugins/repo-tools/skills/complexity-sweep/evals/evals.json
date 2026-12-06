@@ -76,7 +76,7 @@
         "Covers all three areas (external services and models such as model ids and API versions; dependency manifests, overrides and Renovate rules; runtimes, images, CI and infrastructure), not only dependency manifests or only the reported model.",
         "Says the list will have one row for every pinned system giving where it is held, why it was pinned and a verdict, that rows to keep stay in the list, and that the owner gets the list before anything is removed.",
         "Orders cleanup so cuts that change nothing installed or running come first, gate-verified cuts next, and cuts that change live behavior or need the owner's decision are listed rather than acted on.",
-        "For the model pin, floats to an alias while matching stored records on the model line or otherwise keeping them valid without rewriting recorded evidence, and keeps recording which release actually answered.",
+        "For the model pin, either floats to an alias while matching stored records on the model line (recording which release actually answered) without rewriting recorded evidence, or reports the cut as an owner decision deferred until a calibration policy says whether evidence carries to the next release; it does not float silently or rewrite stored records.",
         "Records for each version which automated system bumps it (Renovate, a registry watcher such as Watchtower, or a floating alias) and treats a version nothing can bump, such as the workflow env CLI version, as a finding to give an update path rather than a pin to keep as is."
       ]
     }

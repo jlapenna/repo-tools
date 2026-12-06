@@ -57,7 +57,9 @@ need a hand edit. Common shapes:
 ## Evidence row
 
 Build one row per pin before deciding. Scale it to the cut: a pin a current,
-open issue documents needs that citation and a KEEP, not a full row.
+open issue documents needs that citation and a KEEP, not a full row, once
+you have confirmed an automated updater can advance the held version; an
+issue-backed hold nothing can bump is still a finding.
 
 - **Pin:** every location and form (manifest, override, preset rule,
   annotation, assertion, doc).
