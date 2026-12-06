@@ -367,8 +367,9 @@ version (`release-please-config.json`, `.release-please-manifest.json`). Each
 push to `main` updates one release PR that bumps `package.json`,
 `.claude-plugin/marketplace.json` and the three plugin manifests together,
 derived from the squash commit subjects on `main` since the last release.
-Every merged change cuts a release: `feat:` is a minor, `!` a major, and every
-other type (`fix:`, `docs:`, `test:`, `ci:`, `chore:` and the rest of
+Every merged change cuts a release: `feat:` is a minor, `!` or a
+`BREAKING CHANGE:` footer in the squash message a major, and every other type
+(`fix:`, `docs:`, `test:`, `ci:`, `chore:` and the rest of
 `changelog-sections` in `release-please-config.json`) a patch. The release
 workflow arms auto-merge on that PR; once it merges, release-please tags the
 commit `vX.Y.Z` and publishes the GitHub release. That tag is what consumers
