@@ -1,6 +1,6 @@
 {
   "name": "repo-tools",
-  "version": "4.18.0",
+  "version": "4.19.0",
   "description": "General repository-management commands and skills for safe worktrees, CI monitoring, testing policy, PR delivery, harness maintenance, autonomous work, complexity sweeps with optional legacy, diagnostic and standard-component analyses, Renovate maintenance, and skill evals.",
   "author": {
     "name": "Joe LaPenna",
