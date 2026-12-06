@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.20.0](https://github.com/jlapenna/repo-tools/compare/v4.19.0...v4.20.0) (2026-12-06)
+
+
+### Features
+
+* **skills:** add a pin census workflow and require an automated updater for every version ([#341](https://github.com/jlapenna/repo-tools/issues/341)) ([0345599](https://github.com/jlapenna/repo-tools/commit/03455998789de02a76020c93b108bc0059552fa4))
+
 ## [4.19.0](https://github.com/jlapenna/repo-tools/compare/v4.18.0...v4.19.0) (2026-12-06)
 
 
