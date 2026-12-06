@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.20.2](https://github.com/jlapenna/repo-tools/compare/v4.20.1...v4.20.2) (2026-12-06)
+
+
+### Code Refactoring
+
+* keep skill evals out of the published plugin ([#347](https://github.com/jlapenna/repo-tools/issues/347)) ([006dfe8](https://github.com/jlapenna/repo-tools/commit/006dfe8ff3e40210664b60206d53a49f2da662c1))
+
 ## [4.20.1](https://github.com/jlapenna/repo-tools/compare/v4.20.0...v4.20.1) (2026-12-06)
 
 
