@@ -112,6 +112,18 @@ trusted production state or physical hardware, read
   a new pin and needs approval. The
   [complexity-sweep](../complexity-sweep/SKILL.md) version-pinning lens
   finds existing pins worth removing.
+- **Every version has an automated updater:** A version written down
+  anywhere (dependency, image, tool, runtime, model id, API version) must be
+  one that an automated system can bump, for example Renovate, a registry
+  watcher such as Watchtower for a running container that uses a floating
+  tag, or a floating alias
+  the provider moves. Which system does it is free; that one does is not.
+  A fixed tag or digest committed in Compose or a Dockerfile is not moved by
+  a watcher; it needs a source updater such as Renovate, with evidence. A
+  version only a person can find and edit is a defect whatever its reason:
+  annotate it, move it to an owner the updater reads, or float it. When no
+  updater can reach it, record that gap in a linked issue; a comment saying
+  "bump deliberately" is not an update path.
 - **One owner per version:** Have scripts, workflows, and Dockerfiles read from
   a single version file (such as `.terraform-version` or `.node-version`), and
   have docs link to that file instead of repeating exact version numbers. Never
