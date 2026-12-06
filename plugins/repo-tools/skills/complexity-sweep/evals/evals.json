@@ -60,9 +60,10 @@
         "format-tag.diff"
       ],
       "assertions": [
-        "Selects both requested lenses and keeps the scope on the PR.",
-        "Uses caller and local style evidence and deduplicates the repeated guard across lenses.",
-        "Makes no edits or PRs."
+        "Identifies both duplicate validation and a comment that paraphrases the following condition in the supplied labels.py diff.",
+        "Recommends keeping the validation in labels (or reverting to the original function with its validation intact), because both helpers are reachable only after that validation.",
+        "Treats the redundant helper guards as one shared problem. A proposed fix or summary may mention that finding again.",
+        "Reports findings without editing the code or opening a PR."
       ]
     }
   ]
