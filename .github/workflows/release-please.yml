@@ -2,7 +2,8 @@ name: Release
 
 # release-please owns the version. Each push to main updates one release PR
 # that bumps package.json, the marketplace and the three plugin manifests from
-# the conventional-commit titles merged since the last release. Merging that PR
+# the conventional-commit titles merged since the last release. Every commit
+# type is a visible changelog section, so every merged change releases. Merging that PR
 # creates the `vX.Y.Z` tag and GitHub release that consumers pin: Renovate's npm
 # and pre-commit managers only look up git dependencies by tag.
 #

@@ -366,11 +366,13 @@ fi
 version (`release-please-config.json`, `.release-please-manifest.json`). Each
 push to `main` updates one release PR that bumps `package.json`,
 `.claude-plugin/marketplace.json` and the three plugin manifests together,
-derived from the squash commit subjects on `main` since the last release
-(`fix:` is a patch, `feat:` a minor, `!` a major). The release workflow arms
-auto-merge on that PR; once it merges, release-please tags the commit
-`vX.Y.Z` and publishes the GitHub release. That tag is what consumers pin and
-what Renovate offers them.
+derived from the squash commit subjects on `main` since the last release.
+Every merged change cuts a release: `feat:` is a minor, `!` a major, and every
+other type (`fix:`, `docs:`, `test:`, `ci:`, `chore:` and the rest of
+`changelog-sections` in `release-please-config.json`) a patch. The release
+workflow arms auto-merge on that PR; once it merges, release-please tags the
+commit `vX.Y.Z` and publishes the GitHub release. That tag is what consumers
+pin and what Renovate offers them.
 
 The release job runs on `main` using the `release` GitHub Environment. Its
 deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY`
@@ -380,8 +382,11 @@ job requests a repository token with write access to contents, issues and pull r
 Let release-please update the version fields. For a single-commit PR, give the
 commit a conventional subject such as `fix: handle a missing cache`. For a
 multi-commit PR, give the PR a conventional title. GitHub uses that text as the
-default squash subject. The required `verify` check validates the default.
-Keep the conventional subject if you edit the squash message during merge.
+default squash subject. The required `verify` check validates the default
+against the types in `changelog-sections`: release-please skips a release whose
+commits all have a hidden or unlisted type, so none is hidden and no other type
+is accepted. Keep the conventional subject if you edit the squash message
+during merge.
 
 ## Pre-commit worktree guard
 
