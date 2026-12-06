@@ -54,7 +54,7 @@ test('real ACP/MCP subprocesses capture responses, bounded skill evidence, usage
  assert.equal(children.length,2);assert.ok(children.every(p=>p.exitCode!==null||p.signalCode!==null));
 });
 test('shared --case selection changes the planned suite before any harness starts',()=>{
- const p=plan(parseArgs(['--root',fileURLToPath(new URL('../plugins/repo-tools/skills',import.meta.url)),'--skill','skill-evals','--case','skill-evals--coverage-first']));
+ const p=plan(parseArgs(['--root',fileURLToPath(new URL('../plugins/repo-tools/skills',import.meta.url)),'--evals-root',fileURLToPath(new URL('../evals',import.meta.url)),'--skill','skill-evals','--case','skill-evals--coverage-first']));
  assert.equal(p[0].entries.length,1);assert.equal(p[0].entries[0].slug,'coverage-first');
 });
 

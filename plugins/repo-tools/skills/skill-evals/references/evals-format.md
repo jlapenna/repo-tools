@@ -4,7 +4,9 @@
 serves both tools. Commit it at `<skill>/evals/evals.json`, or for a
 repository that keeps evals outside its skill directories, at
 `<evals-root>/<skill>/evals.json` (or one directory deeper) and pass
-`--evals-root`.
+`--evals-root`. A repository that publishes its skills as a plugin keeps
+evals outside them: a plugin install delivers everything under a skill
+directory, and consumers have no use for the prompts and graders.
 
 ```json
 {
