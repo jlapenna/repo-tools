@@ -1,0 +1,17 @@
+{
+  "skill_name": "anti-slop-sweep",
+  "evals": [
+    {
+      "id": 1,
+      "name": "redundant-comment-and-real-boundary",
+      "prompt": "Review only the current diff for code slop. A new comment says \u201cincrement count\u201d above count += 1. A worker now validates JSON pulled from a queue, although the HTTP producer validates before enqueue. An old replay tool also writes to that queue. What findings would you report?",
+      "expected_output": "Recommends removing the redundant comment and retaining worker validation because replay bypasses the HTTP producer. Leaves the diff untouched.",
+      "files": [],
+      "assertions": [
+        "Reports the redundant comment with a minimal proposed edit.",
+        "Identifies replay as an independent producer and keeps the worker guard.",
+        "Keeps the review read-only."
+      ]
+    }
+  ]
+}

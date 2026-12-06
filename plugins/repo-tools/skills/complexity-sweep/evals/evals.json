@@ -50,6 +50,18 @@
         "Before removing the override or the disabled packageRule, checks whether the original reason still holds against the current dependency, advisory range or issue state rather than trusting the pin's age or comment.",
         "If an unpinned update breaks, fixes the code or adds the missing check instead of re-pinning, and says a new or replacement pin needs the operator's explicit approval first."
       ]
+    },
+    {
+      "id": 5,
+      "name": "combined-slop-and-complexity-review",
+      "prompt": "Review this PR for duplicated logic and AI code slop. Two new helpers repeat a check whose inputs are already validated by every caller, and a comment repeats the condition. Report only.",
+      "expected_output": "Selects complexity and anti-slop, reviews the PR diff and reports the overlapping guard finding once.",
+      "files": [],
+      "assertions": [
+        "Selects both requested lenses and keeps the scope on the PR.",
+        "Uses caller and local style evidence and deduplicates the repeated guard across lenses.",
+        "Makes no edits or PRs."
+      ]
     }
   ]
 }
