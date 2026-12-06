@@ -25,7 +25,8 @@ scope across audits and handoffs.
 ## Establish freshness
 
 - Record each repository's default branch and the exact revision inspected.
-- Inspect the fetched default branch (`git show origin/<default>:<path>`,
+- For an explicitly requested PR, branch diff or local change, inspect that scope
+  and record the base, head and any uncommitted inputs. Otherwise inspect the fetched default branch (`git show origin/<default>:<path>`,
   `git log origin/<default> -- <path>`), not the working tree. The default
   branch is not always `main`; resolve it rather than assuming it. Local checkouts are
   routinely days behind, and a cached tracking ref or `pushedAt` alone does not

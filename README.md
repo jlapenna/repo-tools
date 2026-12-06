@@ -437,12 +437,14 @@ The plugin exposes the authoritative skills listed in the generated inventory:
   also owns the version-pinning policy: any new pin needs operator approval.
 - `complexity-sweep` analyzes unnecessary complexity, retired legacy behavior,
   obsolete diagnostics, hand-rolled infrastructure that a standard component
-  can replace, and redundant or unnecessary version pins, through optional
-  references. Request one lens, any combination, or a broad sweep of all five. Analysis-only requests produce findings;
+  can replace, unnecessary version pins, and code-level slop. Request one lens,
+  any combination, or a broad sweep of all six. Analysis-only requests produce findings;
   cleanup requests implement verified changes while preserving consumer
   contracts. For example: "analyze legacy paths only", "find duplicate policy
   and obsolete probes", "which scripts could a standard tool replace?",
-  "which version pins are redundant?", or "clean up across all five lenses".
+  "which version pins are redundant?", or "clean up across all lenses".
+- [Anti-slop sweep](plugins/repo-tools/skills/anti-slop-sweep/SKILL.md) can also run
+  on its own. Try “review this PR for redundant guards and type escapes”.
 
 Version 4 consolidates the former `legacy-cleanup` and `diagnostic-hygiene`
 skills into `complexity-sweep`; update explicit invocations and links to the

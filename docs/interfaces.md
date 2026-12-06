@@ -37,6 +37,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 
 | Name | Source |
 | --- | --- |
+| anti-slop-sweep | [plugins/repo-tools/skills/anti-slop-sweep/SKILL.md](../plugins/repo-tools/skills/anti-slop-sweep/SKILL.md) |
 | autonomous-work | [plugins/repo-tools/skills/autonomous-work/SKILL.md](../plugins/repo-tools/skills/autonomous-work/SKILL.md) |
 | complexity-sweep | [plugins/repo-tools/skills/complexity-sweep/SKILL.md](../plugins/repo-tools/skills/complexity-sweep/SKILL.md) |
 | github-ci-monitor | [plugins/repo-tools/skills/github-ci-monitor/SKILL.md](../plugins/repo-tools/skills/github-ci-monitor/SKILL.md) |
