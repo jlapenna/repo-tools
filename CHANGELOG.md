@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.19.0](https://github.com/jlapenna/repo-tools/compare/v4.18.0...v4.19.0) (2026-12-06)
+
+
+### Features
+
+* add an anti-slop sweep to complexity reviews ([#338](https://github.com/jlapenna/repo-tools/issues/338)) ([01f729a](https://github.com/jlapenna/repo-tools/commit/01f729a8d582107445d9a6901469701ba4202d7c))
+
 ## [4.18.0](https://github.com/jlapenna/repo-tools/compare/v4.17.6...v4.18.0) (2026-12-05)
 
 
