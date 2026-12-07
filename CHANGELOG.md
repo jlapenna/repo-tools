@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.3](https://github.com/jlapenna/repo-tools/compare/v4.21.2...v4.21.3) (2026-12-07)
+
+
+### Bug Fixes
+
+* **worktree-hygiene:** stop the primary sync on an unfinished Git operation ([#364](https://github.com/jlapenna/repo-tools/issues/364)) ([5c7d222](https://github.com/jlapenna/repo-tools/commit/5c7d22281d218cc03d3a07569b126de4f39c7260))
+
 ## [4.21.2](https://github.com/jlapenna/repo-tools/compare/v4.21.1...v4.21.2) (2026-12-07)
 
 
