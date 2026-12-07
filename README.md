@@ -132,7 +132,8 @@ health checks.
   A staged version that exists nowhere on disk is saved under
   `refs/primary-sync/`. A primary that is not on the remote default branch,
   has local commits on it, or is in the middle of a Git operation is left
-  alone (exit 3).
+  alone (exit 3). `repo-sync-primary --version` prints the installed
+  release, for guidance that needs a fix from a given one.
 - `repo-check-dependencies` — validate a pnpm frozen lockfile and report
   missing or invalid packages in the resolved dependency tree. Repository
   policy (such as permitted workspace dependency names) remains local.

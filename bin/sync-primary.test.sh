@@ -51,6 +51,16 @@ git -C "$primary" config user.email 'fixture@example.invalid'
 git -C "$primary" worktree add -b feature "$linked" >/dev/null 2>&1
 linked_before=$(git -C "$linked" rev-parse HEAD)
 
+# The command reports the version of the package it was installed from,
+# also when it is reached through a symlink, so guidance can require a
+# release that carries a given fix.
+package_version=$(node -p 'require(process.argv[1]).version' "$here/../package.json")
+ln -s "$sync_bin" "$test_root/installed-sync"
+for invoked in "$sync_bin" "$test_root/installed-sync"; do
+  [[ $(bash "$invoked" --version) == "repo-sync-primary $package_version" ]] ||
+    fail "--version did not report $package_version: $(bash "$invoked" --version 2>&1)"
+done
+
 # Runs the command and records its exit status without tripping errexit.
 sync() {
   status=0

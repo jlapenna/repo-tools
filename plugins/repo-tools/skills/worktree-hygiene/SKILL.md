@@ -227,7 +227,9 @@ sessions cannot act on the same refusal. Do not reproduce it by hand with
 `git stash`, `git reset`, `git clean` or `git pull` in a primary checkout:
 hand-run versions lost files in the states its test now covers.
 `repo-sync-primary --dry-run <primary-checkout>` prints the plan without
-contacting the remote or changing anything.
+contacting the remote or changing anything. `repo-sync-primary --version`
+prints the installed release (4.23.0 or later; an older one rejects the
+option), for guidance that needs a fix from a given release.
 
 It never overwrites, deletes or takes away a file that has local changes:
 

@@ -22,6 +22,7 @@ target_checkout=
 usage() {
   cat <<EOF
 Usage: $program [--dry-run] [--lock-wait SECONDS] <checkout>
+       $program --version
 
 Fetch and fast-forward the primary checkout of the repository that contains
 <checkout>. Prints one result line, "STATUS<TAB>primary path<TAB>detail",
@@ -69,6 +70,9 @@ Options:
   --dry-run            Report the plan without contacting the remote.
   --lock-wait SECONDS  Wait this long for another sync of the same repository
                        (default: $lock_wait).
+  --version            Print "$program <version>" and exit. Guidance that
+                       needs a fix from a given release checks this first;
+                       releases before 4.23.0 do not know the option.
   -h, --help           Show this help.
 EOF
 }
@@ -76,6 +80,16 @@ EOF
 die() {
   printf '%s: %s\n' "$program" "$*" >&2
   exit 2
+}
+
+# The version of the package this script was installed from.
+print_version() {
+  local package version
+
+  package=$(dirname -- "$(realpath -- "${BASH_SOURCE[0]}")")/../package.json
+  version=$(sed -n 's/^  "version": "\([^"]*\)",\{0,1\}$/\1/p' "$package" 2>/dev/null | head -n 1)
+  [[ -n $version ]] || die "cannot read the version from $package"
+  printf '%s %s\n' "$program" "$version"
 }
 
 while (($#)); do
@@ -89,6 +103,10 @@ while (($#)); do
       [[ $2 =~ ^[0-9]+$ ]] || die '--lock-wait requires a whole number of seconds'
       lock_wait=$2
       shift 2
+      ;;
+    --version)
+      print_version
+      exit 0
       ;;
     -h | --help)
       usage
