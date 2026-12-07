@@ -392,10 +392,7 @@ before release-please:
 
 Any other path releases, including one added later. Run
 `node scripts/release-needed.mjs` on `main` to see the decision and the paths
-behind it. If a shipped change is reverted while its release PR is still open,
-the workflow turns that PR's auto-merge off and says so on the PR; the next
-shipped change arms it again. Starting the Release workflow by hand releases
-regardless, and labels the PR `release: manual` so it stays armed.
+behind it; starting the Release workflow by hand releases regardless.
 
 The release job runs on `main` using the `release` GitHub Environment. Its
 deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY`
