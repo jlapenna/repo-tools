@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.5](https://github.com/jlapenna/repo-tools/compare/v4.21.4...v4.21.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **sweep:** check landing first, allow partial-clone closures, and prune missing worktrees ([#369](https://github.com/jlapenna/repo-tools/issues/369)) ([21c8b98](https://github.com/jlapenna/repo-tools/commit/21c8b98e712b0b3628117b3bcdf1e81ee50068b8))
+
 ## [4.21.4](https://github.com/jlapenna/repo-tools/compare/v4.21.3...v4.21.4) (2026-12-07)
 
 
