@@ -1,5 +1,13 @@
 # Changelog
 
+## [4.20.4](https://github.com/jlapenna/repo-tools/compare/v4.20.3...v4.20.4) (2026-12-07)
+
+
+### Continuous Integration
+
+* gate releases with paths-ignore instead of a script ([#352](https://github.com/jlapenna/repo-tools/issues/352)) ([75e0545](https://github.com/jlapenna/repo-tools/commit/75e05451608d19cc4c7052edcba9ba9187d8fd55))
+* release only when main differs from the last release in what consumers receive ([#351](https://github.com/jlapenna/repo-tools/issues/351)) ([a5ce543](https://github.com/jlapenna/repo-tools/commit/a5ce54302c36147fd5ce97938bd0754cabaa7829))
+
 ## [4.20.3](https://github.com/jlapenna/repo-tools/compare/v4.20.2...v4.20.3) (2026-12-07)
 
 
