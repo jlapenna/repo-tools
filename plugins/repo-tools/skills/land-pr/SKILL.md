@@ -156,8 +156,10 @@ when interpreting who merged a PR.
 ## 6. Verify and clean up
 
 1. Follow repository-specific post-merge requirements. If it defines a
-   canonical checkout, confirm it is clean and on the base branch, fetch, and
+   canonical checkout, confirm it is on the base branch, fetch, and
    fast-forward with `--ff-only`; verify its HEAD equals the upstream commit.
+   Uncommitted edits found in a primary checkout do not block this: set them
+   aside as `worktree-hygiene`'s primary-sync procedure describes.
 2. Run live or deployment verification only when the user requested rollout or
    repository policy makes it part of completion, using the canonical
    deployment identity and source when one is defined. Before attributing a

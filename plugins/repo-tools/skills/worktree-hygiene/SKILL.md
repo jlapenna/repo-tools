@@ -27,12 +27,13 @@ mutating it moments later, and "it was clean when I checked" is not a
 guarantee. Only read-only inspection (`status`/`diff`/`log`) is safe
 directly in a primary/shared checkout.
 
-**Primary synchronization is a narrow exception.** A verified, clean primary
-checkout on its base branch may fast-forward without blocking on other
-sessions merely having that cwd. Resetting tracked drift requires existing
-user authorization for that exact primary/base and compatibility with the
-repository's rules; it is not an unconditional cleanup step. Never extend the
-exception to feature worktrees or untracked files.
+**Primary synchronization always happens.** A verified primary checkout on
+its base branch fast-forwards to the remote base whenever it is behind. Other
+sessions having that cwd do not block it, and neither do uncommitted edits
+found there: a primary checkout is never an editing surface, so those edits
+are set aside in a labelled stash and the sync proceeds. Never extend this to
+feature worktrees, and leave alone every untracked file the incoming commits
+do not overwrite.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -208,9 +209,11 @@ required step of merged work. A clean worktree teardown is not complete while
 the primary checkout is silently behind the branch that just received the
 merge.
 
-Synchronizing the verified primary checkout's base branch is not blocked
-merely by another session's cwd. Respect explicit user limits on fetching or
-resetting and repository-specific deployment-source rules:
+The primary checkout always fast-forwards. It is the clean source anchor every
+session reads and bases its worktrees on, and nothing should have edited it,
+so neither another session's cwd nor uncommitted changes found there justify
+leaving it behind. Respect explicit user limits on fetching and
+repository-specific deployment-source rules:
 
 1. Fetch the remote. Resolve the candidate to its repository top level, then
    verify it is the actual primary checkout (its `.git` is a directory, not a
@@ -220,22 +223,48 @@ resetting and repository-specific deployment-source rules:
    If either identity or branch verification fails, stop: do not reset, switch,
    or otherwise mutate it. Linked feature worktrees retain the full protections
    in this skill.
-3. If tracked drift exists, inspect its scope. Reset it only when the user's
-   existing authorization and applicable repository policy permit restoring
-   this verified primary/base. Otherwise preserve it and report why sync
-   could not finish; do not silently stash or discard it.
-4. Untracked files are not implicitly disposable. Leave them in place; never
-   use a broad `git clean` here. Fast-forward only when doing so will not
-   overwrite an untracked path. If one prevents the update, report that exact
-   untracked-file conflict and obtain direction before any narrow removal.
-5. Run `git -C <primary-checkout> pull --ff-only` regardless of whether other
-   sessions currently have a cwd beneath the primary checkout.
-6. Verify the local base and its upstream resolve to the same commit.
+3. If `git -C <primary-checkout> status --porcelain --untracked-files=no`
+   lists tracked changes, set them aside. Do not leave the checkout behind
+   because of them, and do not discard them:
 
-If the verified primary checkout cannot fast-forward after tracked edits have
-been reset, report that separate synchronization failure. Never present merged
-work as fully cleaned up without either completing this sync or disclosing that
-blocker.
+   ```bash
+   git -C <primary-checkout> stash push -m "primary-sync <UTC time>: tracked edits set aside before fast-forward"
+   ```
+
+4. Fast-forward to the fetched upstream, regardless of whether other
+   sessions currently have a cwd beneath the primary checkout. The flag makes
+   Git refuse, instead of silently replacing, an ignored local file that an
+   incoming commit now tracks:
+
+   ```bash
+   git -C <primary-checkout> merge --ff-only --no-overwrite-ignore '@{upstream}'
+   ```
+
+5. If Git refuses because untracked files would be overwritten, set aside
+   exactly the paths it names, then repeat step 4. `--literal-pathspecs`
+   keeps a name such as `config[dev].json` from matching other files, and
+   `--all` covers ignored files as well as untracked ones:
+
+   ```bash
+   git -C <primary-checkout> --literal-pathspecs stash push --all \
+     -m "primary-sync <UTC time>: local files set aside before fast-forward" -- <named paths>
+   ```
+
+   Leave every other untracked or ignored file in place. Never use a broad
+   `git clean` here, or `--all` or `--include-untracked` without those paths.
+6. Verify the local base and its upstream resolve to the same commit.
+7. Report each stash entry you created and the paths in it. Stash entries are
+   shared by all of the repository's worktrees, so whoever made the edits
+   recovers them where they belong: `git stash list`, then
+   `git stash apply <entry>` in a feature worktree. A set-aside file that the
+   incoming commits now track cannot be applied over the tracked copy; read
+   it with `git show '<entry>^3:<path>'` and reconcile the two by hand.
+
+If the verified primary checkout still cannot fast-forward (it is on another
+branch, or its base branch holds local commits the remote lacks), report that
+separate synchronization failure; do not reset, rebase or switch it. Never
+present merged work as fully cleaned up without either completing this sync or
+disclosing that blocker.
 
 ## Related commands
 
