@@ -30,11 +30,10 @@ directly in a primary/shared checkout.
 **Primary synchronization always happens.** A verified primary checkout on
 its base branch fast-forwards to the remote base whenever it is behind. Other
 sessions having that cwd do not block it, and neither do uncommitted edits
-found there: a primary checkout is never an editing surface. Edits the
-incoming commits do not touch stay exactly where they are. Only what Git
-reports as blocking the fast-forward is set aside (tracked edits in a
-labelled stash, files in the way renamed in place). Never extend this to
-feature worktrees.
+found there: a primary checkout is never an editing surface. Run
+`repo-sync-primary` for it (see "Syncing the primary checkout" below). It
+moves HEAD, the index and every file nobody touched, and leaves each local
+file exactly where it is. Never extend this to feature worktrees.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -214,79 +213,64 @@ The primary checkout always fast-forwards. It is the clean source anchor every
 session reads and bases its worktrees on, and nothing should have edited it,
 so neither another session's cwd nor uncommitted changes found there justify
 leaving it behind. Respect explicit user limits on fetching and
-repository-specific deployment-source rules:
+repository-specific deployment-source rules.
 
-1. Fetch the remote. Resolve the candidate to its repository top level, then
-   verify it is the actual primary checkout (its `.git` is a directory, not a
-   linked-worktree gitfile, and `git worktree list --porcelain` lists that
-   top-level path). Identify the repository's base branch.
-2. Confirm that verified primary checkout is currently on the base branch.
-   If either identity or branch verification fails, stop: do not reset, switch,
-   or otherwise mutate it. Linked feature worktrees retain the full protections
-   in this skill.
-3. Confirm the base branch holds no local commits the remote lacks:
-   `git -C <primary-checkout> rev-list --count '@{upstream}..HEAD'` prints
-   `0`. Confirm no Git operation is unfinished there either: `git status`
-   reports no merge, cherry-pick, revert, rebase, bisect or `am` in
-   progress, and `git ls-files --unmerged` prints nothing. Setting edits
-   aside would discard that operation's state. In either case stop and
-   report it; set nothing aside.
-4. Fast-forward to the fetched upstream, regardless of whether other
-   sessions currently have a cwd beneath the primary checkout. The flag makes
-   Git refuse, instead of silently replacing, an ignored local file that an
-   incoming commit now tracks:
+Run the shared command from outside the checkout, naming the primary checkout
+or any worktree of the same repository:
 
-   ```bash
-   git -C <primary-checkout> merge --ff-only --no-overwrite-ignore '@{upstream}'
-   ```
+```bash
+repo-sync-primary <primary-checkout>
+```
 
-   Git carries uncommitted edits to files the incoming commits do not touch
-   through the fast-forward. Leave them where they are: do not stash, reset
-   or clean a primary checkout to make it tidy. They may be someone's live
-   work, such as an OpenDesign project open in the app.
-5. If Git refuses, it names the paths in the way. Set aside only what
-   stands in the way of those paths, then repeat step 4:
+It fetches, fast-forwards and verifies under a per-repository lock, so two
+sessions cannot act on the same refusal. Do not reproduce it by hand with
+`git stash`, `git reset`, `git clean` or `git pull` in a primary checkout:
+hand-run versions lost files in the states its test now covers.
+`repo-sync-primary --dry-run <primary-checkout>` prints the plan without
+contacting the remote or changing anything.
 
-   - **Local changes that would be overwritten** are tracked edits. First
-     rename aside, as in the next bullet, anything on disk that is not a
-     tracked edit but occupies a named path or one of its parent
-     directories, because the stash restores the tracked version over it: a
-     directory that replaced a tracked file, a file that replaced a tracked
-     directory (Git names the files that were inside it; the file to rename
-     is the one now standing at that parent path), and a file kept at a path
-     whose deletion is staged (`git rm --cached`). A stash only matches
-     paths in the index, so unstage a staged deletion with
-     `git --literal-pathspecs reset -q -- <path>`; the stash still records
-     the deletion. Then stash the named paths:
+It never overwrites, deletes or takes away a local file:
 
-     ```bash
-     git -C <primary-checkout> --literal-pathspecs stash push \
-       -m "primary-sync <UTC time>: tracked edits set aside before fast-forward" -- <named paths>
-     ```
+- **Edits unrelated to the incoming commits stay exactly where they are**,
+  staged or not, and are not mentioned. They may be someone's live work,
+  such as an OpenDesign project open in the app.
+- **A local file or directory that stands where an incoming commit changes
+  or adds a path also stays as it is.** The command sets only that path's
+  index entry to the incoming version, so Git writes nothing there and a
+  save made at any moment survives. The incoming version of that one path
+  is therefore not checked out: `git status` shows the local version as a
+  modification against the new HEAD, and `git diff` shows how it differs. A
+  file that was ignored before stays hidden from `git status` and `git add`.
+- **A file with local changes that an incoming commit deletes** stays,
+  untracked.
+- **A staged version that differs from the file on disk** exists only in the
+  index, so it is saved, with its mode, as a commit under
+  `refs/primary-sync/`.
 
-   - **Untracked files that would be overwritten** are renamed in place.
-     This also covers ignored files, and keeps a private file's mode and
-     contents out of Git's object store:
+The protection covers every file that differs from the checkout's commit
+when the sync begins, and saves to those files while it runs. A file with no
+local changes is replaced by Git's own checkout. A save written into that
+file in the same moment is kept under `.git/primary-sync/` and reported as
+`moved`; a save that replaces the file in that moment, as most editors do,
+is lost, as in any `git pull`. Nobody edits in a primary checkout.
 
-     ```bash
-     mv -n -- <path> <path>.primary-sync-<UTC time>
-     ```
+Read its first line, `STATUS<TAB>primary path<TAB>detail`:
 
-   Never use a broad `git clean` here, a stash without those paths, or a
-   stash with `--all` or `--include-untracked`.
-6. Verify the local base and its upstream resolve to the same commit.
-7. Report each stash entry you created and each path you renamed. Stash
-   entries are shared by all of the repository's worktrees, so whoever made
-   the tracked edits recovers them where they belong: `git stash list`, then
-   `git stash apply <entry>` in a feature worktree. Renamed files stay beside
-   the incoming ones in the primary checkout.
+- `UPDATED` or `CURRENT`: HEAD and the index are at the remote base. Report
+  every indented `kept`, `saved` and `moved` line it printed: each `kept`
+  path still holds a local version in place of the update's. Recover a
+  saved staged version in a feature worktree with
+  `git restore --source=<ref> -- <path>`. Do not `git restore` a kept path
+  in the primary checkout unless its local version is known to be unwanted.
+- `SKIPPED` (exit 3): the primary stays behind by rule, because it is not on
+  the remote default branch, holds local commits on it, or is in the middle
+  of a merge, cherry-pick, revert, rebase, bisect or `am`. Report the detail;
+  do not reset, rebase, abort or switch it.
+- `FAILED` (exit 1): nothing changed. Report the detail as a separate
+  synchronization failure.
 
-If the verified primary checkout still cannot fast-forward (it is on another
-branch, its base branch holds local commits the remote lacks, or a Git
-operation is unfinished there), report that separate synchronization failure;
-do not reset, rebase, abort or switch it. Never
-present merged work as fully cleaned up without either completing this sync or
-disclosing that blocker.
+Never present merged work as fully cleaned up without either completing this
+sync or disclosing why the primary remains behind.
 
 ## Related commands
 

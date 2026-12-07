@@ -31,6 +31,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | repo-skill-evals | [bin/skill-evals.mjs](../bin/skill-evals.mjs) |
 | repo-skill-evals-job | [bin/skill-evals-job.mjs](../bin/skill-evals-job.mjs) |
 | repo-sweep-worktrees | [bin/sweep-worktrees.sh](../bin/sweep-worktrees.sh) |
+| repo-sync-primary | [bin/sync-primary.sh](../bin/sync-primary.sh) |
 | repo-watch-prs | [plugins/repo-tools/scripts/repo-watch-prs.sh](../plugins/repo-tools/scripts/repo-watch-prs.sh) |
 
 ## Skills

@@ -26,7 +26,7 @@ repository policy, check names, deployment rules, and product behavior.
 | Concern | Source of truth | Evidence |
 | --- | --- | --- |
 | CLI behavior | implementation in `bin/` | adjacent `*.test.*` scripts |
-| Safe worktree lifecycle | `worktree-hygiene` skill and removal commands | worktree and process tests |
+| Safe worktree lifecycle | `worktree-hygiene` skill, removal commands and `repo-sync-primary` | worktree, process and `bin/sync-primary.test.sh` tests |
 | CI monitoring | `lcars session subscribe`, GitHub CLI, auto-merge watcher, and `github-ci-monitor` skill | auto-merge watcher tests and exact-run consumer verification |
 | PR delivery workflow | `land-pr` skill | skill validation and real protected consumers |
 | Testing policy | `testing-policy` skill and reference | documented examples |
