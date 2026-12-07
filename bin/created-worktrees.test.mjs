@@ -484,3 +484,74 @@ test('standalone empty rerere retains a foreign live checkout',async t=>{
   assert.equal(existsSync(f.path),true);assert.deepEqual(f.archives(),[]);
   child.kill();await new Promise(resolve=>child.once('exit',resolve));
 });
+
+test('clean landed checkouts bypass creation-age and stale operation checks, while dirty young ones stay',t=>{
+  for(const blocker of ['fresh','stale-rebase']) {
+    const f=fixture(t);
+    writeFileSync(join(f.root,'bin','gh'),'#!/bin/sh\nprintf "[[]]\\n"\n',{mode:0o700});
+    if(blocker==='fresh')f.env.CREATED_TEST_AGE='fresh';
+    if(blocker==='stale-rebase'){
+      const admin=f.git('-C',f.path,'rev-parse','--absolute-git-dir');
+      writeFileSync(join(admin,'REBASE_HEAD'),f.git('rev-parse','HEAD')+'\n');
+    }
+    const report=f.prune();assert.equal(report.status,0,report.stderr);assert.match(report.stdout,/SAFE.*landed:ancestor/);
+    const r=f.prune('--delete');assert.equal(r.status,0,r.stderr+r.stdout);
+    assert.match(r.stdout,/REMOVED/);assert.equal(existsSync(f.path),false);assert.deepEqual(f.archives(),[]);
+  }
+  // A fresh worktree created off main with uncommitted edits must NOT be wiped as landed:ancestor.
+  {
+    const f=fixture(t);
+    writeFileSync(join(f.root,'bin','gh'),'#!/bin/sh\nprintf "[[]]\\n"\n',{mode:0o700});
+    f.env.CREATED_TEST_AGE='fresh';
+    writeFileSync(join(f.path,'mixed'),'wip edit\n');
+    const r=f.prune('--delete');assert.equal(r.status,1,r.stderr+r.stdout);
+    assert.match(r.stdout,/KEEP.*creation-age-younger-than-window/);
+    assert.equal(readFileSync(join(f.path,'mixed'),'utf8'),'wip edit\n');
+    assert.deepEqual(f.archives(),[]);
+  }
+  // A paused rebase (e.g. --autostash stopped on exec) can appear clean at main tip; keep it.
+  for(const age of ['fresh','old']) {
+    const f=fixture(t);
+    writeFileSync(join(f.root,'bin','gh'),'#!/bin/sh\nprintf "[[]]\\n"\n',{mode:0o700});
+    if(age==='fresh')f.env.CREATED_TEST_AGE='fresh';
+    const admin=f.git('-C',f.path,'rev-parse','--absolute-git-dir');
+    mkdirSync(join(admin,'rebase-merge'),{recursive:true});
+    writeFileSync(join(admin,'rebase-merge','autostash'),f.git('rev-parse','HEAD')+'\n');
+    const r=f.prune('--delete');assert.equal(r.status,1,r.stderr+r.stdout);
+    assert.match(r.stdout,/KEEP/);
+    assert.equal(existsSync(join(admin,'rebase-merge','autostash')),true);
+    assert.deepEqual(f.archives(),[]);
+  }
+});
+
+test('blobless partial clones archive idle ORIG_HEAD without false closure refusal',t=>{
+  const root=mkdtempSync(join(tmpdir(),'created-partial-'));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const origin=join(root,'origin.git'),seed=join(root,'seed'),primary=join(root,'primary'),wt=join(root,'checkout'),bins=join(root,'bin');
+  mkdirSync(bins);
+  const env={...process.env,GIT_OPTIONAL_LOCKS:'0',GIT_CONFIG_NOSYSTEM:'1',GIT_CONFIG_GLOBAL:'/dev/null',CREATED_TEST_BIRTH:String(Math.floor(Date.now()/1000)-73*3600)};
+  const run=(command,args,extra={})=>spawnSync(command,args,{cwd:root,env,encoding:'utf8',...extra});
+  const g=(cwd,...args)=>{const r=run('git',['-C',cwd,'-c','user.name=Test','-c','user.email=test@example.invalid',...args]);assert.equal(r.status,0,r.stderr);return r.stdout.trim();};
+  g(root,'init','--bare','-q','-b','main',origin);
+  g(origin,'config','uploadpack.allowFilter','true');
+  g(root,'clone','-q',origin,seed);
+  writeFileSync(join(seed,'a.txt'),'one\n');g(seed,'add','.');g(seed,'commit','-qm','c1');
+  const c1=g(seed,'rev-parse','HEAD');
+  writeFileSync(join(seed,'a.txt'),'two\n');g(seed,'commit','-qam','c2');
+  g(seed,'push','-q','origin','HEAD:refs/heads/main');
+  g(root,'clone','-q','--filter=blob:none','file://'+origin,primary);
+  const missingCheck=run('git',['-C',primary,'rev-list','--objects','--missing=print',c1],{env:{...env,GIT_NO_LAZY_FETCH:'1'}});
+  assert.equal(missingCheck.status,0,missingCheck.stderr);
+  assert.match(missingCheck.stdout,/^\?/m,'expected promisor-missing blob in partial clone');
+  g(primary,'worktree','add','-qb','feature',wt);
+  writeFileSync(join(wt,'a.txt'),'unlanded\n');g(wt,'commit','-qam','unlanded');
+  const admin=g(wt,'rev-parse','--absolute-git-dir');
+  writeFileSync(join(admin,'MERGE_RR'),'');
+  writeFileSync(join(admin,'ORIG_HEAD'),c1+'\n');
+  const realStat=run('which',['stat']).stdout.trim();
+  writeFileSync(join(bins,'stat'),`#!/bin/sh\nif [ "$*" = "-c %W -- ${wt}/.git" ]; then printf '%s\\n' "$CREATED_TEST_BIRTH"; else exec '${realStat}' "$@"; fi\n`,{mode:0o700});
+  writeFileSync(join(bins,'gh'),'#!/bin/sh\nexit 199\n',{mode:0o700});
+  env.PATH=bins+':'+env.PATH;
+  const r=run('bash',[join(here,'prune-merged-worktrees.sh'),'--repo',primary,'--retire-created-hours','72','--delete',wt]);
+  assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/PARKED/);assert.equal(existsSync(wt),false);
+});

@@ -111,4 +111,19 @@ PATH="/usr/bin:/bin" GH_PRS_JSON='' "$sweep" --repo "$primary" --base main --del
 [ -d "$tmp/wt-squash2" ] || { echo "removed a branch without PR evidence" >&2; cat "$tmp/nogh" >&2; exit 1; }
 grep -Eq "^KEEP[[:space:]].*/wt-squash2[[:space:]].*unverified" "$tmp/nogh"
 
+# 4. Unlocked missing-directory registrations are pruned on --delete (branch kept); locked ones stay KEEP.
+wt wt-missing feat/missing
+rm -rf "$tmp/wt-missing"
+wt wt-missing-locked feat/missing-locked
+g worktree lock "$tmp/wt-missing-locked"
+rm -rf "$tmp/wt-missing-locked"
+"$sweep" --repo "$primary" --base main > "$tmp/missing-report" 2>&1
+grep -Eq "^SAFE[[:space:]].*/wt-missing[[:space:]].*prunable:directory-missing" "$tmp/missing-report"
+grep -Eq "^KEEP[[:space:]].*/wt-missing-locked[[:space:]].*locked" "$tmp/missing-report"
+"$sweep" --repo "$primary" --base main --delete > "$tmp/missing-deleted" 2>&1
+grep -Eq "^REMOVED[[:space:]].*/wt-missing[[:space:]].*pruned missing directory registration" "$tmp/missing-deleted"
+! git worktree list --porcelain | grep -Fxq "worktree $tmp/wt-missing" || { echo "missing worktree still registered" >&2; exit 1; }
+git worktree list --porcelain | grep -Fxq "worktree $tmp/wt-missing-locked" || { echo "locked missing worktree was pruned" >&2; exit 1; }
+git show-ref --verify --quiet "refs/heads/feat/missing" || { echo "branch feat/missing must survive prune" >&2; exit 1; }
+
 echo "repo-sweep-worktrees: ok"

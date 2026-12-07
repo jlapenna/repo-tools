@@ -154,6 +154,16 @@ def merge_control(path):
                   "group_write_gid": info.st_gid if mode & 0o020 else None}
 
 
+def closure_complete(path, root, env):
+    # Allow objects promised by a partial-clone promisor remote without lazy
+    # fetching, while still refusing any genuinely missing local object.
+    result = subprocess.run(
+        ["git", "-C", str(path), "rev-list", "--objects", "--missing=allow-promisor", root],
+        stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, check=False,
+    )
+    return result.returncode == 0
+
+
 def idle_original_head(raw):
     value = raw.removesuffix(b"\n")
     if len(value) not in (40, 64) or any(c not in b"0123456789abcdef" for c in value):
@@ -185,8 +195,7 @@ def resolved_merge(path, admin):
             head = git(path, "rev-parse", "HEAD", env=reader_env).decode().strip()
             if len(oid) != len(head) or git(path, "cat-file", "-t", oid, env=reader_env).strip() != b"commit":
                 raise Refusal("unsupported-idle-original-head")
-            closure = git(path, "rev-list", "--objects", "--missing=print", oid, env=reader_env)
-            if any(line.startswith(b"?") for line in closure.splitlines()):
+            if not closure_complete(path, oid, reader_env):
                 raise Refusal("idle-original-head-closure-incomplete")
             roots.append(oid)
         return {"kind": "idle-empty-rerere", "files": files, "object_roots": roots}
@@ -224,9 +233,7 @@ def resolved_merge(path, admin):
         else:
             raise Refusal("unsupported-auto-merge-object-type")
     for root in roots:
-        closure = git(path, "rev-list", "--objects", "--missing=print", root,
-                      env=reader_env)
-        if any(line.startswith(b"?") for line in closure.splitlines()):
+        if not closure_complete(path, root, reader_env):
             raise Refusal("available-merge-object-closure-incomplete")
     return {"kind": "resolved-ordinary-merge", "files": files, "parent": parent,
             "original_head": original, "auto_merge": auto, "object_roots": roots}
@@ -569,7 +576,7 @@ def prepare(path, expected, hours):
     for operation_ref, oid in operation_refs.items():
         git(path, "update-ref", operation_ref, oid, "")
     with open(archive / "staged.pack", "wb") as stream:
-        subprocess.run(["git", "-C", str(path), "pack-objects", "--revs", "--stdout"],
+        subprocess.run(["git", "-C", str(path), "pack-objects", "--revs", "--stdout", "--missing=allow-promisor"],
                        # HEAD history has its own protected ref. Store every
                        # staged object absent from that history independently,
                        # without duplicating unchanged committed payloads.
