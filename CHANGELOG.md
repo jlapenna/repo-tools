@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.22.1](https://github.com/jlapenna/repo-tools/compare/v4.22.0...v4.22.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **sync-primary:** sync only the default branch, finish the undo, keep private files ignored ([#373](https://github.com/jlapenna/repo-tools/issues/373)) ([15ca252](https://github.com/jlapenna/repo-tools/commit/15ca2527f46fe24470d81cea76b52e12cd4db77a))
+
 ## [4.22.0](https://github.com/jlapenna/repo-tools/compare/v4.21.5...v4.22.0) (2026-12-07)
 
 
