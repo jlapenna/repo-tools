@@ -243,6 +243,8 @@ It never overwrites, deletes or takes away a file that has local changes:
   file that was ignored before stays hidden from `git status` and `git add`.
 - **A file with local changes that an incoming commit deletes** stays,
   untracked.
+- **A tracked file deleted locally that an incoming commit changes** stays
+  deleted, and is listed as `kept`.
 - **A staged version that differs from the file on disk** exists only in the
   index, so it is saved, with its mode, as a commit under
   `refs/primary-sync/`.

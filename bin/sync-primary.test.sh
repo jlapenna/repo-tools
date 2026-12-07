@@ -219,7 +219,7 @@ printf 'notes.txt\nscratch-dir/a.txt\n' >>"$primary/.git/info/exclude"
 # changes: an edited file that is also partly staged, a directory that
 # replaced the file, a file that replaced a tracked directory, and a private
 # file kept where a deletion is staged. All of them stay untouched. A file
-# deleted locally is restored, as any fast-forward would. A staged version
+# deleted locally, staged or not, stays deleted and is reported. A staged version
 # that differs from the file on disk exists only in the index, so it is
 # saved in a ref. The private files stay out of the object store and out of
 # reach of "git add". Drafts the commit does not touch stay, one still
@@ -270,8 +270,8 @@ index_before=$(git -C "$primary" ls-files --stage | sha1sum)
 git -C "$primary" fetch --quiet # --dry-run never contacts the remote itself
 sync --dry-run "$primary"
 [[ $status -eq 0 ]] || fail "dry-run exited $status: $output"
-grep -q '^PLANNED	.*keep 8 local path(s) in place$' <<<"$output" || fail "dry-run did not plan what to keep: $output"
-[[ $(grep -c '^  would keep ' <<<"$output") -eq 8 ]] || fail 'dry-run did not list the kept paths'
+grep -q '^PLANNED	.*keep 8 local path(s) in place; leave 2 local deletion(s)$' <<<"$output" || fail "dry-run did not plan what to keep: $output"
+[[ $(grep -c '^  would keep ' <<<"$output") -eq 10 ]] || fail 'dry-run did not list the kept paths'
 grep -q '^  would save the staged version of file.txt in a ref$' <<<"$output" || fail 'dry-run did not plan the staged save'
 [[ $(snapshot) == "$before" && $(git -C "$primary" ls-files --stage | sha1sum) == "$index_before" ]] ||
   fail 'dry-run changed the checkout'
@@ -279,15 +279,18 @@ grep -q '^  would save the staged version of file.txt in a ref$' <<<"$output" ||
 
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "files in the way left the primary behind: $output"
-grep -q '^UPDATED	.*kept 8 local path(s) in place; staged versions saved in refs/primary-sync/' <<<"$output" ||
+grep -q '^UPDATED	.*kept 8 local path(s) in place; left 2 local deletion(s); staged versions saved in refs/primary-sync/' <<<"$output" ||
   fail "kept paths and the saved ref were not reported: $output"
-[[ $(grep -c '^  kept ' <<<"$output") -eq 8 ]] || fail "kept paths were not listed: $output"
+[[ $(grep -c '^  kept ' <<<"$output") -eq 10 ]] || fail "kept paths were not listed: $output"
+for deleted in doomed.txt 'Draft \[1\].md'; do
+  grep -q "^  kept $deleted (deleted locally; it stays deleted)$" <<<"$output" || fail "local deletion of $deleted was not reported: $output"
+done
 for kept in added-two.txt scratch-dir/c.txt local.env 'config\[dev\].json' file.txt swapped was-dir uncached.cfg; do
   grep -q "^  kept $kept (" <<<"$output" || fail "$kept was not reported as kept: $output"
 done
 after=$(snapshot)
-[[ $(grep -v '^\./doomed\.txt ' <<<"$after") == "$before" ]] || fail "the sync changed local files: $(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
-cmp -s "$primary/doomed.txt" "$publisher/doomed.txt" || fail 'a locally deleted file was not restored'
+[[ $after == "$before" ]] || fail "the sync changed local files: $(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+[[ ! -e $primary/doomed.txt && ! -e "$primary/Draft [1].md" ]] || fail 'a locally deleted file came back'
 [[ $(git -C "$primary" diff --cached --name-only) == 'Draft 1.md' ]] ||
   fail "only the unrelated staged draft should differ from HEAD in the index: $(git -C "$primary" diff --cached --name-status)"
 [[ $(stat -c %a "$primary/local.env") == 600 && $(stat -c %a "$primary/uncached.cfg") == 600 ]] || fail 'a private file lost its mode'
@@ -538,8 +541,13 @@ printf 'private/extra.local\n' >>"$sparse/.git/info/exclude"
 printf 'secret3\n' >"$sparse/private/extra.local"
 printf 'template\n' >"$publisher/private/extra.local"
 git -C "$publisher" add -f private/extra.local
+# The same update changes a file outside the sparse checkout. Its absence is
+# by design, not a local deletion.
+printf 'v9\n' >>"$publisher/was-dir/deep/leaf"
 publish track-extra
 sync "$sparse"
+grep -q 'deleted locally' <<<"$output" && fail "a file outside the sparse checkout was reported as deleted locally: $output"
+[[ ! -e $sparse/was-dir ]] || fail 'a file outside the sparse checkout was written'
 [[ $status -eq 0 && $(git -C "$sparse" rev-parse HEAD) == $(git -C "$publisher" rev-parse HEAD) ]] ||
   fail "sparse checkout was left behind: $status $output"
 [[ $(cat "$sparse/private/extra.local") == secret3 ]] || fail 'private file in a sparse checkout was changed'

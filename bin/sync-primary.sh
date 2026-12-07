@@ -42,6 +42,8 @@ A file with local changes is never overwritten, and it stays where it is:
            "git diff" compares your version with the new HEAD. A file that
            was ignored before stays hidden from "git status" and "git add"
            (its index entry is marked skip-worktree and assume-unchanged).
+           A tracked file that was deleted locally stays deleted when an
+           incoming commit changes it.
   kept, now untracked
            An incoming commit deletes a file that has local changes. The
            file stays, untracked.
@@ -320,6 +322,7 @@ plan=()                     # index records to write: "mode object<TAB>path"
 changed=()                  # paths whose index entry the plan changes
 kept=()                     # local paths that stay in place of the update
 hide=()                     # kept paths that were ignored before
+gone=()                     # tracked files deleted locally, which stay deleted
 saved_staged=()             # staged versions that exist nowhere on disk
 vacate=()                   # paths that must be absent while Git merges
 declare -A kept_seen=()
@@ -361,6 +364,7 @@ analyze() {
   kept=()
   kept_seen=()
   hide=()
+  gone=()
   for path in "${incoming_paths[@]}"; do
     head_now=${head_entry[$path]-}
     target_now=${target_entry[$path]-}
@@ -378,11 +382,12 @@ analyze() {
       fi
       conflict=1
     elif [[ -n $target_now && -n $head_now ]]; then
-      # Changed by the update. A file deleted locally is simply restored,
-      # unless something stands where one of its directories was.
+      # Changed by the update. A file deleted locally is a local change too:
+      # it stays deleted. An entry Git does not compare with the work tree,
+      # such as one outside a sparse checkout, is absent by design.
       if on_disk "$path"; then
         [[ -n ${dirty_index[$path]+present} || -n ${hidden[$path]+present} ]] && conflict=1
-      elif [[ -n $ancestor ]]; then
+      elif [[ -n $ancestor || -z ${hidden[$path]+present} ]]; then
         conflict=1
       fi
     elif [[ -n $target_now ]]; then
@@ -420,6 +425,8 @@ analyze() {
         fi
       elif [[ -n $ancestor ]]; then
         keep "$ancestor"
+      elif [[ -n $head_now ]]; then
+        gone+=("$path")
       fi
     elif [[ -n $index_now ]]; then
       plan+=("0 $no_object"$'\t'"$path")
@@ -478,6 +485,9 @@ if ((dry_run)); then
   for path in "${kept[@]}"; do
     details+=("would keep $path (local version stays; the update's version is not checked out)")
   done
+  for path in "${gone[@]}"; do
+    details+=("would keep $path (deleted locally; it stays deleted)")
+  done
   for path in "${vacate[@]}"; do
     [[ -n ${stale[$path]+present} ]] || details+=("would keep $path (deleted by the update; it stays, untracked)")
   done
@@ -486,6 +496,7 @@ if ((dry_run)); then
   done
   detail="fast-forward $branch by $behind commit(s)"
   ((${#kept[@]})) && detail+="; keep ${#kept[@]} local path(s) in place"
+  ((${#gone[@]})) && detail+="; leave ${#gone[@]} local deletion(s)"
   finish PLANNED "$detail"
 fi
 
@@ -886,6 +897,9 @@ attempt_sync() {
     for path in "${kept[@]}"; do
       details+=("kept $path (local version stays; the update's version is not checked out)")
     done
+    for path in "${gone[@]}"; do
+      details+=("kept $path (deleted locally; it stays deleted)")
+    done
     drop_snapshot
     restore_vacated 1
     for path in "${saved_staged[@]}"; do
@@ -903,6 +917,7 @@ for attempt in 1 2 3 4 5; do
   if attempt_sync; then
     note=
     ((${#kept[@]})) && note+="; kept ${#kept[@]} local path(s) in place"
+    ((${#gone[@]})) && note+="; left ${#gone[@]} local deletion(s)"
     [[ -n $saved_ref ]] && note+="; staged versions saved in $saved_ref"
     ((${#leftovers[@]})) && note+="; ${#leftovers[@]} path(s) moved under $aside_parent"
     details+=("${leftovers[@]}")
