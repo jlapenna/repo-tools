@@ -122,8 +122,9 @@ shared primary-checkout OpenDesign project:
 - The primary checkout still fast-forwards while those files are there.
   `repo-sync-primary` (see `worktree-hygiene`) leaves every draft the incoming
   commits do not touch in place. A draft that an incoming commit overwrites,
-  typically when the design PR itself lands, is set aside in a labelled
-  `primary-sync` stash or renamed in place, and reported.
+  typically when the design PR itself lands, is renamed in place to
+  `<file>.primary-sync-<UTC time>` and reported; a save that lands during
+  the sync is renamed aside the same way, never overwritten.
 
 ## Repository Boundary
 

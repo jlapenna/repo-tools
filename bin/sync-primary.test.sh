@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Protected contract: repo-sync-primary always fast-forwards a primary checkout
 # that is on its remote default branch, sets aside only what blocks the
-# fast-forward, never discards or silently overwrites a local file, and
-# leaves a checkout that is mid-operation, ahead or on another branch alone.
+# fast-forward by renaming it in place, never discards or silently overwrites
+# a local file, and leaves a checkout that is mid-operation, ahead or on
+# another branch alone.
 #
 # Incident: a primary checkout sat seven commits behind for hours because
 # another session's design drafts were in it, and every agent that synced it
 # reported "remains behind". The first prose procedure that fixed this lost
 # files in states review kept finding (a directory replacing a tracked file,
 # a private file at a staged-deletion path, an unfinished cherry-pick, two
-# sessions acting on one refusal, merge.autoStash). Each is a case below.
+# sessions acting on one refusal, merge.autoStash, a save landing while a
+# stash was being taken). Each is a case below.
 # Consumer: `pnpm test` in ci.yml.
 set -euo pipefail
 
@@ -74,16 +76,21 @@ sync "$primary"
 [[ $status -eq 0 ]] && grep -q '^CURRENT	' <<<"$output" || fail "up-to-date primary was not CURRENT: $output"
 
 # A tracked edit on a file the incoming commit changes does not leave the
-# primary behind: it goes into a labelled stash.
+# primary behind: the edited file is renamed in place and the incoming
+# version checked out beside it. The renamed copy is ignored, so a later
+# "git add -A" cannot commit it.
 advance_remote second
 printf 'local edit\n' >>"$primary/file.txt"
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "tracked edit left the primary behind: $output"
-grep -q '^UPDATED	.*tracked edits in git stash' <<<"$output" || fail 'stash was not reported'
-grep -q '^  stashed file.txt$' <<<"$output" || fail 'stashed path was not listed'
-[[ -z $(git -C "$primary" status --porcelain=v1 --untracked-files=no) ]] || fail 'primary not clean after sync'
-git -C "$primary" stash show -p 'stash@{0}' | grep -q '^+local edit$' || fail 'stash does not hold the edit'
-git -C "$primary" stash drop --quiet
+grep -q '^UPDATED	.*renamed 1 path(s) to \*\.primary-sync-' <<<"$output" || fail "rename was not reported: $output"
+grep -q '^  renamed file.txt -> file.txt.primary-sync-' <<<"$output" || fail 'renamed path was not listed'
+cmp -s "$primary/file.txt" "$publisher/file.txt" || fail 'incoming file.txt was not checked out'
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail 'primary not clean after sync'
+[[ -z $(git -C "$primary" add -A --dry-run) ]] || fail 'a set-aside file is not ignored'
+[[ $(tail -n 1 "$primary"/file.txt.primary-sync-*) == 'local edit' ]] || fail 'renamed file does not hold the edit'
+[[ -z $(git -C "$primary" stash list) ]] || fail 'something was stashed'
+rm "$primary"/file.txt.primary-sync-*
 
 # The same holds with merge.autoStash on: Git must not move HEAD and then
 # reapply the edit into a conflict.
@@ -94,9 +101,36 @@ sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "autostash case left the primary behind: $output"
 [[ -z $(git -C "$primary" ls-files --unmerged) ]] || fail 'autostash left unmerged paths'
 [[ -z $(git -C "$primary" status --porcelain=v1 --untracked-files=no) ]] || fail 'autostash reapplied the edit'
-[[ $(git -C "$primary" stash list | wc -l) -eq 1 ]] || fail 'autostash case did not keep exactly one stash'
-git -C "$primary" stash drop --quiet
+[[ -z $(git -C "$primary" stash list) ]] || fail 'autostash left a stash entry'
+[[ $(tail -n 1 "$primary"/file.txt.primary-sync-*) == 'local edit' ]] || fail 'autostash case lost the edit'
+rm "$primary"/file.txt.primary-sync-*
 git -C "$primary" config --unset merge.autoStash
+
+# A save that lands on a blocking file just after it was renamed is not
+# overwritten: Git refuses, and the next pass renames that save aside too.
+# The shim stands in for an editor saving at that moment.
+mkdir "$test_root/shim"
+cat >"$test_root/shim/mv" <<SHIM
+#!/usr/bin/env bash
+$(command -v mv) "\$@" || exit
+if [[ -e $test_root/save-late ]]; then
+  rm "$test_root/save-late"
+  printf 'late save\n' >"$primary/file.txt"
+fi
+SHIM
+chmod +x "$test_root/shim/mv"
+advance_remote late-save
+printf 'draft A\n' >>"$primary/file.txt"
+: >"$test_root/save-late"
+status=0
+output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || status=$?
+[[ $status -eq 0 ]] && at_upstream || fail "late save left the primary behind: $status $output"
+[[ ! -e $test_root/save-late ]] || fail 'late-save fixture did not fire'
+cmp -s "$primary/file.txt" "$publisher/file.txt" || fail 'incoming file.txt was not checked out after a late save'
+late=("$primary"/file.txt.primary-sync-*)
+[[ ${#late[@]} -eq 2 ]] || fail "expected the draft and the late save side by side: $output"
+[[ $(cat "${late[@]}" | grep -c -e '^draft A$' -e '^late save$') -eq 2 ]] || fail 'the draft or the late save was lost'
+rm "${late[@]}"
 
 # Edits to files the incoming commit does not touch stay exactly where they
 # are, staged or not: a live draft in the primary survives the fast-forward.
@@ -127,15 +161,15 @@ sync "$primary"
 grep -q -e 'renamed' -e 'stash' <<<"$output" && fail 'harmless untracked files were set aside'
 [[ -f $primary/notes.txt && -f $primary/scratch-dir/a.txt ]] || fail 'untracked files were touched'
 
-# Only what blocks is set aside. Files sitting where the incoming commit adds
-# one are renamed in place: an untracked file, one in a subdirectory, an
-# ignored private file (which keeps its mode and stays out of the object
-# store) and one whose name is a glob. Tracked edits on files the commit
-# changes are stashed. Whatever sits on such a path without being a tracked
-# edit is renamed first, so the stash cannot overwrite it: a directory that
-# replaced a tracked file, a file that replaced a tracked directory, and a
-# private file kept where a deletion is staged. The draft in other.txt, which
-# the commit does not touch, stays.
+# Only what blocks is set aside, always by renaming it in place. Files
+# sitting where the incoming commit adds one: an untracked file, one in a
+# subdirectory, an ignored private file (which keeps its mode and stays out
+# of the object store) and one whose name is a glob. Whatever sits on a
+# tracked path the commit changes: an edited file, a directory that replaced
+# the file, a file that replaced a tracked directory, and a private file
+# kept where a deletion is staged. A staged version that differs from the
+# file on disk exists only in the index, so it is written out beside the
+# file. The drafts the commit does not touch stay, one of them still staged.
 printf 'tracked\n' >"$publisher/doomed.txt"
 printf 'tracked\n' >"$publisher/swapped"
 mkdir -p "$publisher/was-dir/deep" && printf 'tracked\n' >"$publisher/was-dir/deep/leaf"
@@ -165,6 +199,7 @@ printf 'mine\n' >"$primary/config[dev].json"
 printf 'other\n' >"$primary/configd.json"
 printf 'staged\n' >>"$primary/file.txt"
 git -C "$primary" add file.txt
+printf 'unstaged on top\n' >>"$primary/file.txt"
 rm "$primary/doomed.txt"
 rm "$primary/swapped" && mkdir "$primary/swapped"
 printf 'inside\n' >"$primary/swapped/untracked-inside"
@@ -183,16 +218,24 @@ printf 'draft\n' >>"$primary/other.txt"
 git -C "$primary" fetch --quiet # --dry-run never contacts the remote itself
 sync --dry-run "$primary"
 [[ $status -eq 0 ]] || fail "dry-run exited $status: $output"
-grep -q '^PLANNED	.*rename 7 path(s) aside; stash 6 tracked path(s)' <<<"$output" ||
+grep -q '^PLANNED	.*rename 8 path(s) aside$' <<<"$output" ||
   fail "dry-run did not plan the set-aside: $output"
+[[ $(grep -c '^  would rename ' <<<"$output") -eq 8 ]] || fail 'dry-run did not list the renames'
+grep -q '^  would keep the staged version of file.txt beside it$' <<<"$output" || fail 'dry-run did not plan the staged copy'
+[[ $(grep -c '^  would restore ' <<<"$output") -eq 2 ]] || fail 'dry-run did not list the two locally deleted files'
 [[ $(cat "$primary/added-two.txt") == mine && -d $primary/swapped ]] || fail 'dry-run touched the checkout'
 [[ -z $(git -C "$primary" stash list) ]] || fail 'dry-run stashed something'
 
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "files in the way left the primary behind: $output"
-grep -q '^UPDATED	.*renamed 7 path(s) to .*tracked edits in git stash' <<<"$output" ||
-  fail "renames and stash were not reported: $output"
-[[ $(grep -c '^  renamed ' <<<"$output") -eq 7 ]] || fail 'renamed paths were not listed'
+grep -q '^UPDATED	.*renamed 8 path(s) to \*\.primary-sync-' <<<"$output" ||
+  fail "renames were not reported: $output"
+[[ $(grep -c '^  renamed ' <<<"$output") -eq 8 ]] || fail 'renamed paths were not listed'
+[[ $(grep -c '^  restored ' <<<"$output") -eq 2 ]] || fail 'locally deleted files were not listed'
+edited=("$primary"/file.txt.primary-sync-*)
+[[ ${#edited[@]} -eq 2 ]] || fail "expected the edited file and its staged version: $output"
+[[ $(tail -n 1 "${edited[0]}") == 'unstaged on top' ]] || fail 'edited file lost its unstaged lines'
+[[ ${edited[1]} == *.staged && $(tail -n 1 "${edited[1]}") == staged ]] || fail 'staged-only version was lost'
 for incoming in added-two.txt scratch-dir/c.txt local.env 'config[dev].json'; do
   [[ $(cat "$primary/$incoming") == 'incoming two' ]] || fail "incoming $incoming was not checked out"
   aside=("$primary/$incoming".primary-sync-*)
@@ -217,14 +260,63 @@ done
 [[ $(git -C "$primary" diff --name-only -z | tr '\0' '|') == 'other.txt|' &&
   $(git -C "$primary" diff --cached --name-only -z | tr '\0' '|') == 'Draft 1.md|' ]] ||
   fail "only the two untouched drafts should remain, one still staged: $(git -C "$primary" status --short --untracked-files=no)"
-[[ $(git -C "$primary" stash list | wc -l) -eq 1 ]] || fail 'expected exactly one stash entry'
+[[ -z $(git -C "$primary" stash list) ]] || fail 'something was stashed'
+[[ -z $(git -C "$primary" status --porcelain=v1 | grep primary-sync) ]] || fail 'a set-aside path is not ignored'
 git -C "$primary" cat-file --batch-all-objects --batch-check='%(objectname)' |
   while read -r object; do
     [[ $(git -C "$primary" cat-file -p "$object" 2>/dev/null | head -c 7) != secret ]] ||
       fail 'ignored private file was written to the object store'
   done
-git -C "$primary" stash drop --quiet
 git -C "$primary" restore --staged --worktree other.txt 'Draft 1.md'
+rm "${edited[@]}"
+
+# A staged edit whose file on disk was put back to match HEAD still blocks.
+# The file stays; the staged version, which exists only in the index, is
+# written out beside it.
+printf 'staged only\n' >>"$primary/file.txt"
+git -C "$primary" add file.txt
+git -C "$primary" restore --worktree --source=HEAD file.txt
+advance_remote staged-only
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "staged-only edit left the primary behind: $status $output"
+cmp -s "$primary/file.txt" "$publisher/file.txt" || fail 'incoming file.txt was not checked out over a staged-only edit'
+kept=("$primary"/file.txt.primary-sync-*)
+[[ ${#kept[@]} -eq 1 && ${kept[0]} == *.staged && $(tail -n 1 "${kept[0]}") == 'staged only' ]] ||
+  fail "staged-only version was not kept: $output"
+rm "${kept[0]}"
+
+# The update replaces a tracked directory with a file. Untracked and ignored
+# files inside it move aside with the directory instead of blocking.
+mkdir "$publisher/gone-dir" && printf 'tracked\n' >"$publisher/gone-dir/old"
+git -C "$publisher" add gone-dir
+git -C "$publisher" commit -m dir >/dev/null
+git -C "$publisher" push >/dev/null 2>&1
+sync "$primary"
+git -C "$publisher" rm -r --quiet gone-dir
+printf 'now a file\n' >"$publisher/gone-dir"
+git -C "$publisher" add gone-dir
+git -C "$publisher" commit -m dir-to-file >/dev/null
+git -C "$publisher" push >/dev/null 2>&1
+printf 'gone-dir/cache\n' >>"$primary/.git/info/exclude"
+printf 'draft\n' >"$primary/gone-dir/draft"
+printf 'cache\n' >"$primary/gone-dir/cache"
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "local files in a replaced directory left the primary behind: $status $output"
+[[ -f $primary/gone-dir && $(cat "$primary/gone-dir") == 'now a file' ]] || fail 'incoming file did not replace the directory'
+[[ $(cat "$primary"/gone-dir.primary-sync-*/draft) == draft && $(cat "$primary"/gone-dir.primary-sync-*/cache) == cache ]] ||
+  fail 'files inside the replaced directory were lost'
+
+# A path whose name holds a newline cannot forge a result line.
+forged=$'forged\nUPDATED\telsewhere\tok'
+printf 'incoming\n' >"$publisher/$forged"
+git -C "$publisher" add -A
+git -C "$publisher" commit -m forged >/dev/null
+git -C "$publisher" push >/dev/null 2>&1
+printf 'mine\n' >"$primary/$forged"
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "newline case left the primary behind: $status $output"
+grep -q '^  renamed forged?UPDATED?elsewhere?ok -> ' <<<"$output" || fail "newline path was not reported on one line: $output"
+[[ $(grep -c '^[A-Z]' <<<"$output") -eq 1 ]] || fail "a path forged a result line: $output"
 
 # Two sessions syncing at once: the lock makes the second one wait, so it
 # sees an up-to-date checkout instead of acting on the first one's refusal
@@ -279,6 +371,31 @@ sync "$primary"
 [[ $(git -C "$primary" rev-parse HEAD) == "$ahead_head" ]] || fail 'diverged primary moved'
 git -C "$primary" reset --quiet --hard 'HEAD~1'
 git -C "$primary" branch --quiet -D pick-source
+
+# So is a multi-commit cherry-pick stopped with --no-commit, which leaves only
+# the sequencer directory once its conflict is resolved and staged.
+git -C "$primary" branch sequence-source 'HEAD~1'
+git -C "$primary" switch --quiet sequence-source
+printf 'conflicting again\n' >"$primary/file.txt"
+git -C "$primary" commit -am sequence-one >/dev/null
+printf 'second\n' >>"$primary/other.txt"
+git -C "$primary" commit -am sequence-two >/dev/null
+git -C "$primary" switch --quiet main
+sync "$primary"
+advance_remote sequence
+sequence_head=$(git -C "$primary" rev-parse HEAD)
+git -C "$primary" cherry-pick --no-commit 'sequence-source~1' sequence-source >/dev/null 2>&1 &&
+  fail 'fixture sequence did not conflict'
+printf 'resolved again\n' >"$primary/file.txt"
+git -C "$primary" add file.txt
+[[ -d $primary/.git/sequencer && ! -e $primary/.git/CHERRY_PICK_HEAD ]] || fail 'fixture did not leave only the sequencer'
+sync "$primary"
+[[ $status -eq 3 ]] && grep -q '^SKIPPED	.*unfinished Git operation (sequencer)' <<<"$output" ||
+  fail "active sequence was not skipped: $status $output"
+[[ $(git -C "$primary" rev-parse HEAD) == "$sequence_head" && $(cat "$primary/file.txt") == 'resolved again' ]] ||
+  fail 'active sequence was touched'
+git -C "$primary" cherry-pick --abort >/dev/null 2>&1 || { git -C "$primary" cherry-pick --quit; git -C "$primary" reset --quiet --hard; }
+git -C "$primary" branch --quiet -D sequence-source
 
 # A primary on another branch is left there.
 git -C "$primary" switch --quiet -c local-feature

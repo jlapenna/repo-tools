@@ -33,7 +33,8 @@ sessions having that cwd do not block it, and neither do uncommitted edits
 found there: a primary checkout is never an editing surface. Run
 `repo-sync-primary` for it (see "Syncing the primary checkout" below): edits
 the incoming commits do not touch stay exactly where they are, and only what
-blocks the fast-forward is set aside. Never extend this to feature worktrees.
+blocks the fast-forward is renamed aside in place. Never extend this to
+feature worktrees.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -231,35 +232,34 @@ contacting the remote or changing anything.
 
 What it does with uncommitted work in the primary:
 
-- **Edits the incoming commits do not touch stay exactly where they are.**
-  They may be someone's live work, such as an OpenDesign project open in the
-  app. Untracked and ignored files the update does not overwrite stay too.
-- **A tracked edit that blocks the fast-forward** goes into a `git stash`
-  entry whose message starts with `primary-sync`.
-- **Anything else in the way is renamed in place** to
-  `<path>.primary-sync-<UTC time>`: an untracked or ignored file an incoming
-  commit would overwrite, and whatever stands on a stashed path without
-  being a tracked edit (a directory that replaced a tracked file, a file
-  that replaced a tracked directory, a file kept where a deletion is
-  staged). A private file keeps its mode and stays out of Git's object
-  store.
+- **Edits the incoming commits do not touch stay exactly where they are**,
+  staged or not. They may be someone's live work, such as an OpenDesign
+  project open in the app. Untracked and ignored files the update does not
+  overwrite stay too.
+- **Whatever blocks the fast-forward is renamed in place** to
+  `<path>.primary-sync-<UTC time>`, and the incoming version is checked out
+  beside it: an edited tracked file an incoming commit also changes, an
+  untracked or ignored file an incoming commit adds, and a file or directory
+  standing where the update needs a different one. Nothing is stashed,
+  reset away or deleted. A private file keeps its mode and stays out of
+  Git's object store, and the renamed names are ignored through
+  `.git/info/exclude`, so `git add -A` cannot commit one.
+- **A staged version that differs from the file on disk** exists only in the
+  index, so it is written out as `<path>.primary-sync-<UTC time>.staged`.
 
 Read its first line, `STATUS<TAB>primary path<TAB>detail`:
 
-- `UPDATED` or `CURRENT`: the sync is done. Report every indented `renamed`
-  and `stashed` line it printed, so whoever made those edits can find them.
-  Stash entries are shared by all of the repository's worktrees; recover in
-  a feature worktree, after checking what the entry holds with
-  `git stash show --name-status <entry>`, by restoring only the paths wanted:
-  `git restore --source=<entry> -- <path>`. A path-limited stash can also
-  list unrelated staged changes, so do not `git stash apply` it wholesale.
-  Renamed files stay beside the incoming ones in the primary checkout.
+- `UPDATED` or `CURRENT`: the sync is done. Report every indented `renamed`,
+  `kept` and `restored` line it printed, so whoever made those edits can
+  find them beside the incoming files. To continue that work, copy the
+  renamed file into a feature worktree; do not move it back over the
+  primary checkout's file.
 - `SKIPPED` (exit 3): the primary stays behind by rule, because it is not on
   the remote default branch, holds local commits on it, or is in the middle
   of a merge, cherry-pick, revert, rebase, bisect or `am`. Report the detail;
   do not reset, rebase, abort or switch it.
 - `FAILED` (exit 1): report the detail as a separate synchronization
-  failure.
+  failure, with any paths it had already renamed.
 
 Never present merged work as fully cleaned up without either completing this
 sync or disclosing why the primary remains behind.
