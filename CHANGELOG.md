@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.23.1](https://github.com/jlapenna/repo-tools/compare/v4.23.0...v4.23.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **sync-primary:** skip a base branch that follows another remote ([#379](https://github.com/jlapenna/repo-tools/issues/379)) ([4739c56](https://github.com/jlapenna/repo-tools/commit/4739c56d294e84f424ad1136ebe0672ddac6eaad))
+
+
+### Continuous Integration
+
+* remove the repository-owned ruleset root ([#378](https://github.com/jlapenna/repo-tools/issues/378)) ([88d15e6](https://github.com/jlapenna/repo-tools/commit/88d15e6be80a37e07da8290324bd884334c949f2))
+
 ## [4.23.0](https://github.com/jlapenna/repo-tools/compare/v4.22.1...v4.23.0) (2026-12-07)
 
 
