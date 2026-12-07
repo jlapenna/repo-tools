@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.4](https://github.com/jlapenna/repo-tools/compare/v4.21.3...v4.21.4) (2026-12-07)
+
+
+### Bug Fixes
+
+* **worktree-hygiene:** set aside only what blocks the primary fast-forward ([#366](https://github.com/jlapenna/repo-tools/issues/366)) ([02fdb80](https://github.com/jlapenna/repo-tools/commit/02fdb80371d2054747b2c7c1891be17557b72942))
+
 ## [4.21.3](https://github.com/jlapenna/repo-tools/compare/v4.21.2...v4.21.3) (2026-12-07)
 
 
