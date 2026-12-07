@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.20.5](https://github.com/jlapenna/repo-tools/compare/v4.20.4...v4.20.5) (2026-12-07)
+
+
+### Bug Fixes
+
+* **worktree-hygiene:** always fast-forward the primary checkout ([#354](https://github.com/jlapenna/repo-tools/issues/354)) ([dfba8f7](https://github.com/jlapenna/repo-tools/commit/dfba8f75a8f687f141058aa5b20af75a21634969))
+
 ## [4.20.4](https://github.com/jlapenna/repo-tools/compare/v4.20.3...v4.20.4) (2026-12-07)
 
 
