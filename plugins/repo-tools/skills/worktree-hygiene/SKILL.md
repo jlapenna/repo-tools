@@ -225,7 +225,11 @@ repository-specific deployment-source rules:
    in this skill.
 3. Confirm the base branch holds no local commits the remote lacks:
    `git -C <primary-checkout> rev-list --count '@{upstream}..HEAD'` prints
-   `0`. Otherwise stop and report it; set nothing aside.
+   `0`. Confirm no Git operation is unfinished there either: `git status`
+   reports no merge, cherry-pick, revert, rebase, bisect or `am` in
+   progress, and `git ls-files --unmerged` prints nothing. Setting edits
+   aside would discard that operation's state. In either case stop and
+   report it; set nothing aside.
 4. If `git -C <primary-checkout> status --porcelain --untracked-files=no`
    lists tracked changes, set them aside. Do not leave the checkout behind
    because of them, and do not discard them:
@@ -268,8 +272,9 @@ repository-specific deployment-source rules:
    the incoming ones in the primary checkout.
 
 If the verified primary checkout still cannot fast-forward (it is on another
-branch, or its base branch holds local commits the remote lacks), report that
-separate synchronization failure; do not reset, rebase or switch it. Never
+branch, its base branch holds local commits the remote lacks, or a Git
+operation is unfinished there), report that separate synchronization failure;
+do not reset, rebase, abort or switch it. Never
 present merged work as fully cleaned up without either completing this sync or
 disclosing that blocker.
 
