@@ -244,17 +244,20 @@ repository-specific deployment-source rules:
    through the fast-forward. Leave them where they are: do not stash, reset
    or clean a primary checkout to make it tidy. They may be someone's live
    work, such as an OpenDesign project open in the app.
-5. If Git refuses, it names the paths in the way. Set aside exactly those
-   paths and nothing else, then repeat step 4:
+5. If Git refuses, it names the paths in the way. Set aside only what
+   stands in the way of those paths, then repeat step 4:
 
    - **Local changes that would be overwritten** are tracked edits. First
-     rename aside, as in the next bullet, anything on disk at a named path
-     that is not a tracked edit, because the stash restores the tracked
-     version over it: a directory that replaced a tracked file, a file that
-     replaced a tracked directory, and a file kept at a path whose deletion
-     is staged (`git rm --cached`). A stash only matches paths in the
-     index, so unstage a staged deletion with `git reset -q -- <path>`;
-     the stash still records the deletion. Then stash the named paths:
+     rename aside, as in the next bullet, anything on disk that is not a
+     tracked edit but occupies a named path or one of its parent
+     directories, because the stash restores the tracked version over it: a
+     directory that replaced a tracked file, a file that replaced a tracked
+     directory (Git names the files that were inside it; the file to rename
+     is the one now standing at that parent path), and a file kept at a path
+     whose deletion is staged (`git rm --cached`). A stash only matches
+     paths in the index, so unstage a staged deletion with
+     `git reset -q -- <path>`; the stash still records the deletion. Then
+     stash the named paths:
 
      ```bash
      git -C <primary-checkout> --literal-pathspecs stash push \
