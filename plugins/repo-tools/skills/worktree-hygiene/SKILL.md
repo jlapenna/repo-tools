@@ -31,9 +31,9 @@ directly in a primary/shared checkout.
 its base branch fast-forwards to the remote base whenever it is behind. Other
 sessions having that cwd do not block it, and neither do uncommitted edits
 found there: a primary checkout is never an editing surface, so those edits
-are set aside in a labelled stash and the sync proceeds. Never extend this to
-feature worktrees, and leave alone every untracked file the incoming commits
-do not overwrite.
+are set aside (tracked edits in a labelled stash, files in the way renamed in
+place) and the sync proceeds. Never extend this to feature worktrees, and
+leave alone every untracked file the incoming commits do not overwrite.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -223,7 +223,10 @@ repository-specific deployment-source rules:
    If either identity or branch verification fails, stop: do not reset, switch,
    or otherwise mutate it. Linked feature worktrees retain the full protections
    in this skill.
-3. If `git -C <primary-checkout> status --porcelain --untracked-files=no`
+3. Confirm the base branch holds no local commits the remote lacks:
+   `git -C <primary-checkout> rev-list --count '@{upstream}..HEAD'` prints
+   `0`. Otherwise stop and report it; set nothing aside.
+4. If `git -C <primary-checkout> status --porcelain --untracked-files=no`
    lists tracked changes, set them aside. Do not leave the checkout behind
    because of them, and do not discard them:
 
@@ -231,7 +234,10 @@ repository-specific deployment-source rules:
    git -C <primary-checkout> stash push -m "primary-sync <UTC time>: tracked edits set aside before fast-forward"
    ```
 
-4. Fast-forward to the fetched upstream, regardless of whether other
+   One case needs care first. Where an edit replaced a tracked file with a
+   directory, the stash restores the file and deletes whatever the directory
+   holds. Rename that directory aside as in step 6 before stashing.
+5. Fast-forward to the fetched upstream, regardless of whether other
    sessions currently have a cwd beneath the primary checkout. The flag makes
    Git refuse, instead of silently replacing, an ignored local file that an
    incoming commit now tracks:
@@ -240,25 +246,23 @@ repository-specific deployment-source rules:
    git -C <primary-checkout> merge --ff-only --no-overwrite-ignore '@{upstream}'
    ```
 
-5. If Git refuses because untracked files would be overwritten, set aside
-   exactly the paths it names, then repeat step 4. `--literal-pathspecs`
-   keeps a name such as `config[dev].json` from matching other files, and
-   `--all` covers ignored files as well as untracked ones:
+6. If Git refuses because untracked files would be overwritten, rename
+   exactly the paths it names aside, in place, then repeat step 5:
 
    ```bash
-   git -C <primary-checkout> --literal-pathspecs stash push --all \
-     -m "primary-sync <UTC time>: local files set aside before fast-forward" -- <named paths>
+   mv -n -- <path> <path>.primary-sync-<UTC time>
    ```
 
-   Leave every other untracked or ignored file in place. Never use a broad
-   `git clean` here, or `--all` or `--include-untracked` without those paths.
-6. Verify the local base and its upstream resolve to the same commit.
-7. Report each stash entry you created and the paths in it. Stash entries are
-   shared by all of the repository's worktrees, so whoever made the edits
-   recovers them where they belong: `git stash list`, then
-   `git stash apply <entry>` in a feature worktree. A set-aside file that the
-   incoming commits now track cannot be applied over the tracked copy; read
-   it with `git show '<entry>^3:<path>'` and reconcile the two by hand.
+   The same rename covers ignored files, and keeps a private file's mode and
+   contents out of Git's object store. Leave every other untracked or
+   ignored file in place. Never use a broad `git clean` here, and never
+   stash with `--all` or `--include-untracked`.
+7. Verify the local base and its upstream resolve to the same commit.
+8. Report each stash entry you created and each path you renamed. Stash
+   entries are shared by all of the repository's worktrees, so whoever made
+   the tracked edits recovers them where they belong: `git stash list`, then
+   `git stash apply <entry>` in a feature worktree. Renamed files stay beside
+   the incoming ones in the primary checkout.
 
 If the verified primary checkout still cannot fast-forward (it is on another
 branch, or its base branch holds local commits the remote lacks), report that
