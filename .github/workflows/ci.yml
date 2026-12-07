@@ -32,7 +32,7 @@ jobs:
             subject=$(git log -1 --format=%s HEAD^2)
           fi
           # Whether a change releases depends on the files it touches
-          # (scripts/release-needed.mjs), never on its type, so the subject
+          # (paths-ignore in release-please.yml), never on its type, so the subject
           # must use a type release-please puts in the changelog; it skips a
           # release whose commits all have a hidden or unknown type.
           types=$(jq -er '[.packages["."]["changelog-sections"][] | select(.hidden != true) | .type] | join("|")' release-please-config.json)
