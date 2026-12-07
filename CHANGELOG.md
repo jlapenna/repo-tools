@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.20.3](https://github.com/jlapenna/repo-tools/compare/v4.20.2...v4.20.3) (2026-12-07)
+
+
+### Miscellaneous Chores
+
+* **deps:** lock file maintenance ([#349](https://github.com/jlapenna/repo-tools/issues/349)) ([46bc2d7](https://github.com/jlapenna/repo-tools/commit/46bc2d70ca7a7b201fd9b6ec4d0d4a77f4eefc62))
+
 ## [4.20.2](https://github.com/jlapenna/repo-tools/compare/v4.20.1...v4.20.2) (2026-12-06)
 
 
