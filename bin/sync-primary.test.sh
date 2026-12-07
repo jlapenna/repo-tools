@@ -626,6 +626,10 @@ if [[ -e $test_root/crlf-save ]]; then
   rm "$test_root/crlf-save"
   cp "$test_root/crlf-version" "$primary/a-slow.txt"
 fi
+if [[ -e $test_root/chmod-save ]]; then
+  rm "$test_root/chmod-save"
+  chmod +x "$primary/a-slow.txt"
+fi
 if [[ -e $test_root/swap-parent ]]; then
   rm "$test_root/swap-parent"
   mv "$primary/nested" "$test_root/nested-moved"
@@ -647,6 +651,19 @@ no_aside || fail "undoing a failed checkout left files behind: $(find "$primary/
 git -C "$primary" restore a-slow.txt
 printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
 [[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the line-ending case left the primary dirty: $(git -C "$primary" status --short)"
+
+# The same for a change of the executable bit alone: the bytes are what Git
+# wrote, the mode is not.
+: >"$test_root/chmod-save"
+sync "$primary"
+[[ ! -e $test_root/chmod-save ]] || fail 'mode-change fixture did not fire'
+[[ $status -eq 1 && $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail "a failing filter was not reported: $status $output"
+[[ -x $primary/a-slow.txt ]] && cmp -s "$primary/a-slow.txt" "$publisher/a-slow.txt" ||
+  fail "a mode change made during a failed checkout was lost: $(ls -l "$primary/a-slow.txt" 2>&1)"
+no_aside || fail "undoing a failed checkout left files behind: $(find "$primary/.git/primary-sync")"
+chmod -x "$primary/a-slow.txt"
+git -C "$primary" restore a-slow.txt
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the mode-change case left the primary dirty: $(git -C "$primary" status --short)"
 
 # While it is failing, a directory of a file Git has just replaced becomes a
 # symlink that leads out of the checkout. Nothing is removed or written

@@ -533,8 +533,9 @@ hide_paths() {
 }
 
 # The file at a location holds exactly what Git checks out for an entry
-# ("mode object") at the given path: the same bytes after Git's own
-# conversion, not merely content that would be stored as the same object.
+# ("mode object") at the given path: the same executable bit and the same
+# bytes after Git's own conversion, not merely content that would be stored
+# as the same object.
 holds_checkout_of() {
   local path=$1 file=$2 mode=${3%% *} object=${3#* }
 
@@ -544,6 +545,8 @@ holds_checkout_of() {
       ;;
     100644 | 100755)
       [[ -f $file && ! -L $file ]] || return 1
+      # The executable bit is part of what Git checks out.
+      if [[ -x $file ]]; then [[ $mode == 100755 ]]; else [[ $mode == 100644 ]]; fi || return 1
       g cat-file --filters --path="$path" "$object" 2>/dev/null | cmp -s - "$file"
       [[ ${PIPESTATUS[0]} -eq 0 && ${PIPESTATUS[1]} -eq 0 ]]
       ;;
