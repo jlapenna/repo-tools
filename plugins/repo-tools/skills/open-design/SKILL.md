@@ -119,6 +119,11 @@ shared primary-checkout OpenDesign project:
   user's active design work.
 - To land primary-checkout design changes, copy them into a fresh linked
   worktree and open a PR from the worktree, leaving the primary checkout intact.
+- The primary checkout still fast-forwards while those files are there.
+  `worktree-hygiene`'s primary sync leaves every draft the incoming commits do
+  not touch in place. A draft that an incoming commit overwrites, typically
+  when the design PR itself lands, is set aside in a labelled `primary-sync`
+  stash or renamed in place, and reported.
 
 ## Repository Boundary
 
