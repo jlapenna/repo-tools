@@ -970,4 +970,21 @@ git -C "$primary" branch --quiet -D review-preview
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it was back on main: $output"
 
+# So is the default branch when it follows another remote: a mirror that is
+# behind would otherwise be reported as current while origin is ahead.
+git clone --quiet --bare "$remote" "$test_root/mirror.git"
+git -C "$primary" remote add mirror "$test_root/mirror.git"
+git -C "$primary" fetch --quiet mirror
+git -C "$primary" branch --quiet --set-upstream-to=mirror/main main
+advance_remote behind-mirror
+mirror_head=$(git -C "$primary" rev-parse HEAD)
+sync "$primary"
+[[ $status -eq 3 ]] && grep -q '^SKIPPED	.*current branch tracks mirror, not origin$' <<<"$output" ||
+  fail "a base branch that follows another remote was not skipped: $status $output"
+[[ $(git -C "$primary" rev-parse HEAD) == "$mirror_head" ]] || fail 'a base branch that follows another remote moved'
+git -C "$primary" branch --quiet --set-upstream-to=origin/main main
+git -C "$primary" remote remove mirror
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it followed origin again: $output"
+
 echo 'repo-sync-primary contract passed'

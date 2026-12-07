@@ -31,7 +31,7 @@ followed by indented lines naming every local path it had to work around.
   UPDATED  HEAD and the index are at the remote default branch (exit 0)
   CURRENT  already there (exit 0)
   PLANNED  what --dry-run would do; no network, nothing changed (exit 0)
-  SKIPPED  left as it is, by rule: not on the remote default branch, local
+  SKIPPED  left as it is, by rule: not on origin's default branch, local
            commits on it, or a Git operation unfinished (exit 3)
   FAILED   could not fetch, lock or fast-forward; nothing changed (exit 1)
 
@@ -191,6 +191,9 @@ read_branch() {
   if [[ -z $upstream || -z $remote || $remote == . || -z $merge_ref ]]; then
     finish SKIPPED 'current branch has no remote upstream'
   fi
+  # The base branch is origin's. A branch that follows another remote, such
+  # as a mirror, would be reported current while origin is ahead.
+  [[ $remote == origin ]] || finish SKIPPED "current branch tracks $remote, not origin"
 }
 
 read_branch
