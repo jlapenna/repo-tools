@@ -252,7 +252,9 @@ repository-specific deployment-source rules:
      that is not a tracked edit, because the stash restores the tracked
      version over it: a directory that replaced a tracked file, a file that
      replaced a tracked directory, and a file kept at a path whose deletion
-     is staged (`git rm --cached`). Then stash the named paths:
+     is staged (`git rm --cached`). A stash only matches paths in the
+     index, so unstage a staged deletion with `git reset -q -- <path>`;
+     the stash still records the deletion. Then stash the named paths:
 
      ```bash
      git -C <primary-checkout> --literal-pathspecs stash push \
