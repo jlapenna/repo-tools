@@ -108,11 +108,15 @@ fi
 worktree_evidence() {
   local reason
   if [[ $CREATED_HOURS != 0 ]]; then
+    # Landed work is removed outright, never archived: check landing before
+    # creation-age or archiving-closure rules can refuse a finished checkout.
+    if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then
+      echo "$landed"; return 0
+    fi
     reason=$(python3 "$here/created-worktree.py" eligible "$3" "$CREATED_HOURS" 2>&1) || {
       echo "$reason"; return 1;
     }
-    if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then echo "$landed"; else echo "$reason"; fi
-    return 0
+    echo "$reason"; return 0
   fi
   # Explicit cold-checkout retirement does not discard Git history or claim a
   # merge. Local inactivity/occupancy and preservation are its authority; PRs
@@ -196,6 +200,8 @@ in_scope() {
 safe_paths=()
 safe_branches=()
 safe_heads=()
+prunable_paths=()
+prunable_branches=()
 path=""; head=""; branch=""; locked=false
 while IFS= read -r line; do
   case "$line" in
@@ -207,7 +213,14 @@ while IFS= read -r line; do
       [ -n "$path" ] || continue
       if [ "$path" != "$PRIMARY" ] && in_scope "$path"; then
         if [ ! -d "$path" ]; then
-          emit KEEP "$path" "$branch" "directory missing (git worktree prune)"
+          if [ "$locked" = true ]; then
+            emit KEEP "$path" "$branch" "locked"
+          elif [[ -z $ONLY_PATH && ${#UNDER[@]} -eq 0 ]]; then
+            emit SAFE "$path" "$branch" "prunable:directory-missing"
+            prunable_paths+=("$path"); prunable_branches+=("$branch")
+          else
+            emit KEEP "$path" "$branch" "directory missing (git worktree prune)"
+          fi
         elif [ "$locked" = true ]; then
           emit KEEP "$path" "$branch" "locked"
         elif [[ $CREATED_HOURS == 0 ]] && dirty=$(dirty_count "$path") && [ "$dirty" -gt 0 ] &&
@@ -242,7 +255,22 @@ if [[ -n ${CLEANUP_PRS_AUTH_FAILED:-} ]] && needs_prs; then
   exit 77
 fi
 
-[ "$DELETE" = true ] || { echo "# ${#safe_paths[@]} removable worktree(s); re-run with --delete to remove them" >&2; exit 0; }
+total_safe=$(( ${#safe_paths[@]} + ${#prunable_paths[@]} ))
+[ "$DELETE" = true ] || { echo "# ${total_safe} removable worktree(s); re-run with --delete to remove them" >&2; exit 0; }
+[ "$total_safe" -gt 0 ] || exit 0
+
+if [ "${#prunable_paths[@]}" -gt 0 ]; then
+  git --git-dir="$COMMON" worktree prune
+  remaining_records=$(git --git-dir="$COMMON" worktree list --porcelain)
+  for i in "${!prunable_paths[@]}"; do
+    p=${prunable_paths[$i]}; b=${prunable_branches[$i]}
+    if printf '%s\n' "$remaining_records" | grep -Fxq -- "worktree $p"; then
+      emit FAILED "$p" "$b" "git worktree prune did not remove missing-directory registration"
+    else
+      emit REMOVED "$p" "$b" "pruned missing directory registration${b:+; branch $b kept}"
+    fi
+  done
+fi
 [ "${#safe_paths[@]}" -gt 0 ] || exit 0
 
 # Deepest paths first so a nested worktree goes before the parent that contains it.
