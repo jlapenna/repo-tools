@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Protected contract: repo-sync-primary always fast-forwards a primary checkout
 # that is on its remote default branch, never overwrites, moves away or
-# deletes a local file to do it, and leaves a checkout that is
+# deletes a file with local changes to do it, and leaves a checkout that is
 # mid-operation, ahead or on another branch alone.
 #
 # Incident: a primary checkout sat seven commits behind for hours because
@@ -550,11 +550,37 @@ git -C "$sparse" diff --cached --quiet || fail 'git add -A staged a private file
 rm -rf "$sparse"
 sync "$primary"
 
+# A private file stays out of reach of "git add" through the whole life of a
+# template: upstream stops ignoring the path and tracks a template there,
+# then deletes the template again. The private file is untracked at the
+# end, and still ignored.
+printf 'local2.env\n' >>"$publisher/.gitignore"
+publish ignore-local2
+sync "$primary"
+printf 'secret4\n' >"$primary/local2.env"
+sed -i '/^local2\.env$/d' "$publisher/.gitignore"
+printf 'template\n' >"$publisher/local2.env"
+publish track-local2
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream && [[ -z $(git -C "$primary" add -A --dry-run) ]] ||
+  fail "a private file was exposed when its path became tracked: $status $output"
+git -C "$publisher" rm --quiet local2.env
+publish delete-local2
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "a deleted template over a private file left the primary behind: $status $output"
+[[ $(cat "$primary/local2.env") == secret4 ]] || fail 'the private file was changed when its template was deleted'
+grep -q '^  kept local2.env (deleted by the update; it stays, untracked)$' <<<"$output" || fail "the private file was not reported: $output"
+[[ -z $(git -C "$primary" add -A --dry-run) && -z $(git -C "$primary" status --porcelain=v1) ]] ||
+  fail "a private file is visible to git add after its template was deleted: $(git -C "$primary" status --short)"
+rm "$primary/local2.env"
+
 # Git can fail half-way through its checkout: here a required filter fails
 # on the second of two incoming files, after Git replaced the first. HEAD
 # has not moved, so the files Git touched are put back and the checkout is
 # as it was, with nothing missing.
 printf 'tracked\n' >"$publisher/z-fail.txt"
+printf 'tracked\n' >"$publisher/becomes-dir"
+mkdir "$publisher/becomes-file" && printf 'tracked\n' >"$publisher/becomes-file/inner"
 publish filter-target
 sync "$primary"
 git -C "$primary" config filter.bad.smudge false
@@ -563,6 +589,11 @@ git -C "$primary" config filter.bad.required true
 printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
 printf 'v3\n' >>"$publisher/a-slow.txt"
 printf 'v3\n' >>"$publisher/z-fail.txt"
+# The same update turns a file into a directory and a directory into a file,
+# so undoing it has to clear what Git put in their places first.
+git -C "$publisher" rm -r --quiet becomes-dir becomes-file
+mkdir "$publisher/becomes-dir" && printf 'incoming\n' >"$publisher/becomes-dir/inner"
+printf 'incoming\n' >"$publisher/becomes-file"
 publish filter-fails
 partial_head=$(git -C "$primary" rev-parse HEAD)
 before=$(snapshot)
@@ -731,6 +762,31 @@ output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || statu
 git -C "$primary" restore file.txt
 git -C "$primary" switch --quiet main
 rm "$test_root/shim/git"
+
+# The same switch landing later, after the sync has prepared the checkout
+# and just before Git would merge: the sync stops and leaves nothing of its
+# own behind.
+sync "$primary"
+advance_remote switch-late
+cat >"$test_root/shim/cp" <<SHIM
+#!/usr/bin/env bash
+$(command -v cp) "\$@" || exit
+if [[ -e $test_root/switch-late && " \$* " == *" -Pl "* ]]; then
+  rm "$test_root/switch-late"
+  $(command -v git) -C "$primary" switch --quiet topic
+fi
+SHIM
+chmod +x "$test_root/shim/cp"
+: >"$test_root/switch-late"
+status=0
+output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || status=$?
+rm "$test_root/shim/cp"
+[[ ! -e $test_root/switch-late ]] || fail 'late branch-switch fixture did not fire'
+[[ $status -eq 1 ]] && grep -q '^FAILED	.*the checkout changed branch or commit during the sync' <<<"$output" ||
+  fail "a branch switched just before the merge was not reported: $status $output"
+[[ $(git -C "$primary" symbolic-ref --short HEAD) == topic && -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside ||
+  fail "a sync stopped before the merge left something behind: $(git -C "$primary" status --short; find "$primary/.git/primary-sync" 2>/dev/null)"
+git -C "$primary" switch --quiet main
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it was back on main: $output"
 
@@ -804,6 +860,18 @@ sync "$primary"
   fail "non-default branch was not skipped: $status $output"
 [[ $(git -C "$primary" rev-parse HEAD) == "$feature_head" ]] || fail 'non-default branch moved'
 git -C "$primary" switch --quiet main
+
+# So is one on a differently named local branch that tracks the remote
+# default branch: it is not the base branch, and it is not advanced.
+advance_remote tracking-branch
+git -C "$primary" switch --quiet -c review-preview --track origin/main
+preview_head=$(git -C "$primary" rev-parse HEAD)
+sync "$primary"
+[[ $status -eq 3 ]] && grep -q 'current branch is not origin default (main)' <<<"$output" ||
+  fail "a branch that only tracks the default branch was not skipped: $status $output"
+[[ $(git -C "$primary" rev-parse HEAD) == "$preview_head" ]] || fail 'a branch that only tracks the default branch moved'
+git -C "$primary" switch --quiet main
+git -C "$primary" branch --quiet -D review-preview
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it was back on main: $output"
 

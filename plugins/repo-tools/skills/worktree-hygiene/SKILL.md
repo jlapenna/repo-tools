@@ -229,7 +229,7 @@ hand-run versions lost files in the states its test now covers.
 `repo-sync-primary --dry-run <primary-checkout>` prints the plan without
 contacting the remote or changing anything.
 
-It never overwrites, deletes or takes away a local file:
+It never overwrites, deletes or takes away a file that has local changes:
 
 - **Edits unrelated to the incoming commits stay exactly where they are**,
   staged or not, and are not mentioned. They may be someone's live work,
@@ -268,6 +268,12 @@ Read its first line, `STATUS<TAB>primary path<TAB>detail`:
   do not reset, rebase, abort or switch it.
 - `FAILED` (exit 1): nothing changed. Report the detail as a separate
   synchronization failure.
+
+A primary that holds local versions is not a copy of the base branch, even
+right after `UPDATED` or `CURRENT`. When `git status --short` or
+`git ls-files -v | grep '^[a-zS]'` (entries hidden from status) prints
+anything there, read source from the commit with
+`git show origin/<base>:<path>` or from a fresh worktree.
 
 Never present merged work as fully cleaned up without either completing this
 sync or disclosing why the primary remains behind.
