@@ -269,11 +269,11 @@ Read its first line, `STATUS<TAB>primary path<TAB>detail`:
 - `FAILED` (exit 1): nothing changed. Report the detail as a separate
   synchronization failure.
 
-A primary that holds local versions is not a copy of the base branch, even
-right after `UPDATED` or `CURRENT`. When `git status --short` or
-`git ls-files -v | grep '^[a-zS]'` (entries hidden from status) prints
-anything there, read source from the commit with
-`git show origin/<base>:<path>` or from a fresh worktree.
+The files in a primary are not proof of what the base branch holds, even
+right after `UPDATED` or `CURRENT`: the sync keeps local versions, and a kept
+file can be invisible to `git status`. For source you will rely on, read the
+commit (`git show origin/<base>:<path>`, `git grep <pattern> origin/<base>`)
+or work in a fresh worktree.
 
 Never present merged work as fully cleaned up without either completing this
 sync or disclosing why the primary remains behind.
