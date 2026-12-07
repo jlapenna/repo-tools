@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.1](https://github.com/jlapenna/repo-tools/compare/v4.21.0...v4.21.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **worktree-hygiene:** rename files aside instead of stashing them in primary sync ([#358](https://github.com/jlapenna/repo-tools/issues/358)) ([9eceb6c](https://github.com/jlapenna/repo-tools/commit/9eceb6ccb311071a5f256745ef0ab197dd74e477))
+
 ## [4.21.0](https://github.com/jlapenna/repo-tools/compare/v4.20.5...v4.21.0) (2026-12-07)
 
 
