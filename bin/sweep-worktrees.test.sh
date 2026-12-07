@@ -122,8 +122,8 @@ grep -Eq "^SAFE[[:space:]].*/wt-missing[[:space:]].*prunable:directory-missing" 
 grep -Eq "^KEEP[[:space:]].*/wt-missing-locked[[:space:]].*locked" "$tmp/missing-report"
 "$sweep" --repo "$primary" --base main --delete > "$tmp/missing-deleted" 2>&1
 grep -Eq "^REMOVED[[:space:]].*/wt-missing[[:space:]].*pruned missing directory registration" "$tmp/missing-deleted"
-! git worktree list --porcelain | grep -Fq "worktree $tmp/wt-missing" || { echo "missing worktree still registered" >&2; exit 1; }
-git worktree list --porcelain | grep -Fq "worktree $tmp/wt-missing-locked" || { echo "locked missing worktree was pruned" >&2; exit 1; }
+! git worktree list --porcelain | grep -Fxq "worktree $tmp/wt-missing" || { echo "missing worktree still registered" >&2; exit 1; }
+git worktree list --porcelain | grep -Fxq "worktree $tmp/wt-missing-locked" || { echo "locked missing worktree was pruned" >&2; exit 1; }
 git show-ref --verify --quiet "refs/heads/feat/missing" || { echo "branch feat/missing must survive prune" >&2; exit 1; }
 
 echo "repo-sweep-worktrees: ok"
