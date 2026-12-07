@@ -108,6 +108,18 @@ if ! cleanup_load_prs "$PRIMARY"; then
   fi
 fi
 
+has_active_git_operation() {
+  local admin name
+  admin=$(git -C "$1" rev-parse --absolute-git-dir 2>/dev/null) || return 0
+  for name in MERGE_HEAD MERGE_AUTOSTASH CHERRY_PICK_HEAD REVERT_HEAD \
+    rebase-apply rebase-merge sequencer BISECT_LOG index.lock HEAD.lock; do
+    if [ -e "$admin/$name" ] || [ -L "$admin/$name" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 worktree_evidence() {
   local reason
   if [[ $CREATED_HOURS != 0 ]]; then
@@ -115,10 +127,12 @@ worktree_evidence() {
       if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then echo "$landed"; else echo "$reason"; fi
       return 0
     fi
-    # A clean, verified-landed checkout has no uncommitted edits to archive or
-    # lose, so creation-age or stale-operation archiving refusals need not hold
-    # it back. Dirty checkouts must still satisfy creation-age eligibility.
-    if landed=$(landed_evidence "$1" "$2" 2>/dev/null) && [ "$(dirty_count "$3")" -eq 0 ]; then
+    # A clean, verified-landed checkout with no active Git operation has no
+    # uncommitted edits or autostash state to lose, so creation-age or orphaned
+    # REBASE_HEAD refusals need not hold it back.
+    if landed=$(landed_evidence "$1" "$2" 2>/dev/null) &&
+      [ "$(dirty_count "$3")" -eq 0 ] &&
+      ! has_active_git_operation "$3"; then
       echo "$landed"; return 0
     fi
     echo "$reason"; return 1

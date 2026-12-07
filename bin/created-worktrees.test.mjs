@@ -509,6 +509,19 @@ test('clean landed checkouts bypass creation-age and stale operation checks, whi
     assert.equal(readFileSync(join(f.path,'mixed'),'utf8'),'wip edit\n');
     assert.deepEqual(f.archives(),[]);
   }
+  // A paused rebase (e.g. --autostash stopped on exec) can appear clean at main tip; keep it.
+  for(const age of ['fresh','old']) {
+    const f=fixture(t);
+    writeFileSync(join(f.root,'bin','gh'),'#!/bin/sh\nprintf "[[]]\\n"\n',{mode:0o700});
+    if(age==='fresh')f.env.CREATED_TEST_AGE='fresh';
+    const admin=f.git('-C',f.path,'rev-parse','--absolute-git-dir');
+    mkdirSync(join(admin,'rebase-merge'),{recursive:true});
+    writeFileSync(join(admin,'rebase-merge','autostash'),f.git('rev-parse','HEAD')+'\n');
+    const r=f.prune('--delete');assert.equal(r.status,1,r.stderr+r.stdout);
+    assert.match(r.stdout,/KEEP/);
+    assert.equal(existsSync(join(admin,'rebase-merge','autostash')),true);
+    assert.deepEqual(f.archives(),[]);
+  }
 });
 
 test('blobless partial clones archive idle ORIG_HEAD without false closure refusal',t=>{
