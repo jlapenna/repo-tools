@@ -457,6 +457,36 @@ aside=$(find "$primary/.git/primary-sync" -type f)
 [[ $(stat -c %a "$primary/.git/primary-sync") == 700 ]] || fail 'the set-aside tree is not owner-only'
 rm -rf "$primary/.git/primary-sync" "$primary/removed.txt" "$test_root/shim/mv"
 
+# A tracked symlink retargeted outside the checkout, then deleted upstream:
+# the link itself steps out and back, never what it points at.
+ln -s ../orig-target "$publisher/outlink"
+publish to-link
+sync "$primary"
+git -C "$publisher" rm --quiet outlink
+publish remove-link
+rm "$primary/outlink"
+ln -s ../local-target "$primary/outlink"
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "retargeted symlink deleted upstream left the primary behind: $status $output"
+[[ -L $primary/outlink && $(readlink "$primary/outlink") == ../local-target ]] || fail 'the retargeted symlink did not stay'
+rm "$primary/outlink"
+rm -rf "$primary/.git/primary-sync"
+
+# A hook passes another checkout while Git exports its own repository: the
+# one named is the one synced.
+other=$test_root/other
+git clone "$remote" "$other" >/dev/null 2>&1
+git -C "$other" reset --quiet --hard HEAD~1
+advance_remote inherited-env
+other_head=$(git -C "$other" rev-parse HEAD)
+status=0
+output=$(GIT_DIR=$primary/.git GIT_WORK_TREE=$primary bash "$sync_bin" "$other" 2>&1) || status=$?
+[[ $status -eq 0 && $(git -C "$other" rev-parse HEAD) == $(git -C "$publisher" rev-parse HEAD) ]] ||
+  fail "inherited Git environment redirected the sync: $status $output"
+[[ $(git -C "$primary" rev-parse HEAD) != "$(git -C "$publisher" rev-parse HEAD)" ]] || fail 'the inherited checkout was synced instead'
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "primary did not catch up: $output"
+
 # A private file that an in-tree .gitignore rule would un-ignore under a
 # different name stays where it is when the update starts tracking a
 # template at its path, and stays out of reach of "git add".

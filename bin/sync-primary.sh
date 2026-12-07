@@ -104,6 +104,11 @@ while (($#)); do
 done
 [[ -n $target_checkout ]] || die 'a checkout is required'
 command -v git >/dev/null 2>&1 || die 'git is required'
+# A hook runs with its own repository in GIT_DIR and GIT_WORK_TREE, which
+# would override the checkout named here. Scratch overrides are set per call.
+while IFS= read -r git_env_var; do
+  unset "$git_env_var"
+done < <(git rev-parse --local-env-vars)
 command -v flock >/dev/null 2>&1 || die 'flock is required'
 git -C "$target_checkout" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
   die "not inside a Git work tree: $target_checkout"
@@ -752,7 +757,9 @@ attempt_sync() {
     }
   fi
   for path in "${vacate[@]}"; do
-    resolved=$(realpath -m -- "$primary/$path")
+    # Resolve the parent only: the final component is moved by name, so a
+    # symlink there is moved, not followed.
+    resolved=$(realpath -m -- "$(dirname -- "$primary/$path")")/$(basename -- "$path")
     if [[ $resolved != "$primary"/* || $resolved == "$git_dir" || $resolved == "$git_dir"/* ]]; then
       merge_error="refusing to move a path outside the work tree: $path"
       undo_attempt
