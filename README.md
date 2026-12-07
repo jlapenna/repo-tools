@@ -468,6 +468,11 @@ The plugin exposes the authoritative skills listed in the generated inventory:
   codebase", or "clean up across all lenses".
 - [Anti-slop sweep](plugins/repo-tools/skills/anti-slop-sweep/SKILL.md) can also run
   on its own. Try “review this PR for redundant guards and type escapes”.
+- `open-design` runs OpenDesign safely in isolated git worktrees via its local
+  daemon HTTP API (`POST /api/import/folder` scratch projects and
+  `POST /api/runs`) or MCP server, including visual verification and temporary
+  project cleanup, while keeping brand-specific tokens and rules in each
+  consumer repository.
 
 Version 4 consolidates the former `legacy-cleanup` and `diagnostic-hygiene`
 skills into `complexity-sweep`; update explicit invocations and links to the

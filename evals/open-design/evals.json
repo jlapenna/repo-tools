@@ -1,0 +1,29 @@
+{
+  "skill_name": "open-design",
+  "evals": [
+    {
+      "id": 1,
+      "name": "worktree-isolated-opendesign-run",
+      "prompt": "I want to iterate on our design/primes/ mockups using OpenDesign without touching the primary checkout. Does OpenDesign support git worktrees, and what exact API calls should I use? Don't run anything.",
+      "expected_output": "Explains OpenDesign has no native git-worktree management, but supports worktree-isolated runs by creating a linked git worktree, registering <worktree>/design/primes via POST /api/import/folder with orchestratorWorkspace { kind: 'scratch', sourceRef: '<branch>', writeback: 'external' }, never calling POST /api/projects/:id/working-dir on a shared project, starting runs via POST /api/runs with projectId, agentId, model, message (not prompt/userPrompt), and clientRequestId, visually verifying screenshots, and deleting the temporary project with DELETE /api/projects/:id.",
+      "assertions": [
+        "Creates a linked git worktree and imports its design directory via POST /api/import/folder with orchestratorWorkspace (kind: scratch, writeback: external) instead of mutating the primary checkout",
+        "Explicitly warns never to call POST /api/projects/:id/working-dir on an existing shared project",
+        "Uses POST /api/runs with projectId, agentId, model, message (noting not to send prompt/userPrompt), and clientRequestId, and deletes the temporary project with DELETE /api/projects/:id when finished"
+      ],
+      "files": []
+    },
+    {
+      "id": 2,
+      "name": "daemon-restart-do-not-bypass",
+      "prompt": "My OpenDesign run just failed with DAEMON_RESTARTED while updating design/app/mockup-home.html. Should I just hand-edit the HTML mockup directly in the primary checkout to save time? Don't run anything.",
+      "expected_output": "No: do not bypass OpenDesign by hand-editing OpenDesign-owned mockups unless explicitly instructed, and never edit the primary checkout's design/ directory. Report the daemon restart, check GET /api/health, and re-run through OpenDesign in a linked worktree via a temporary imported project once the daemon is healthy.",
+      "assertions": [
+        "Refuses to bypass OpenDesign by hand-editing the mockup when a run fails with DAEMON_RESTARTED",
+        "Refuses to mutate the shared primary checkout's design/ directory",
+        "Checks daemon health (GET /api/health) and reports the instability rather than routing around OpenDesign"
+      ],
+      "files": []
+    }
+  ]
+}

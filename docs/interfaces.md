@@ -44,6 +44,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | harness-maintenance | [plugins/repo-tools/skills/harness-maintenance/SKILL.md](../plugins/repo-tools/skills/harness-maintenance/SKILL.md) |
 | hindsight-dream | [plugins/repo-tools/skills/hindsight-dream/SKILL.md](../plugins/repo-tools/skills/hindsight-dream/SKILL.md) |
 | land-pr | [plugins/repo-tools/skills/land-pr/SKILL.md](../plugins/repo-tools/skills/land-pr/SKILL.md) |
+| open-design | [plugins/repo-tools/skills/open-design/SKILL.md](../plugins/repo-tools/skills/open-design/SKILL.md) |
 | renovate-maintenance | [plugins/repo-tools/skills/renovate-maintenance/SKILL.md](../plugins/repo-tools/skills/renovate-maintenance/SKILL.md) |
 | service-repo | [plugins/repo-tools/skills/service-repo/SKILL.md](../plugins/repo-tools/skills/service-repo/SKILL.md) |
 | skill-evals | [plugins/repo-tools/skills/skill-evals/SKILL.md](../plugins/repo-tools/skills/skill-evals/SKILL.md) |

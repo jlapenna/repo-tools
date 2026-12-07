@@ -29,6 +29,7 @@ copying procedures into always-loaded context.
 | Renovate maintenance | `plugins/repo-tools/skills/renovate-maintenance/SKILL.md` | skill-defined queue evidence |
 | Complexity, legacy, diagnostic, standard-component or combined sweep | `plugins/repo-tools/skills/complexity-sweep/SKILL.md` | selected-lens evidence, preserved consumer contracts and concrete maintenance reduction |
 | Hindsight memory dreaming, compaction, or page upkeep | `plugins/repo-tools/skills/hindsight-dream/SKILL.md` | `bin/hindsight-dream.test.mjs` and verified bank state |
+| OpenDesign worktree-isolated runs and daemon/MCP usage | `plugins/repo-tools/skills/open-design/SKILL.md` | `plugins/manifests.test.mjs`, `evals/open-design/evals.json`, and visual screenshot verification |
 | Eval, score or add evals to skills | `plugins/repo-tools/skills/skill-evals/SKILL.md` | runner results per skill and eval coverage |
 | Add or change a CLI | `ARCHITECTURE.md`, matching `bin/*.test.*` | focused test, then `pnpm test` |
 | Change plugin manifests | `ARCHITECTURE.md`, `plugins/manifests.test.mjs` | manifest and docs checks |
