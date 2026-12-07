@@ -7,6 +7,11 @@
 
 * **worktree-hygiene:** rename every non-edit on a changed path before the primary-sync stash ([#360](https://github.com/jlapenna/repo-tools/issues/360)) ([87110a2](https://github.com/jlapenna/repo-tools/commit/87110a27d3cad8e8418c69879c086175d72c81e7))
 
+
+### Miscellaneous Chores
+
+* remove dead overrides, a copied eval job script and a duplicate test run ([#361](https://github.com/jlapenna/repo-tools/issues/361)) ([b5f47a6](https://github.com/jlapenna/repo-tools/commit/b5f47a6d7088cae9413b56999b6eba3b9250fafd))
+
 ## [4.21.1](https://github.com/jlapenna/repo-tools/compare/v4.21.0...v4.21.1) (2026-12-07)
 
 
