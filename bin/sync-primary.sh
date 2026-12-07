@@ -199,10 +199,21 @@ for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge re
 done
 [[ -z $(g ls-files --unmerged 2>/dev/null) ]] || finish SKIPPED 'unfinished Git operation (unmerged paths)'
 
+# Paths come from Git objects, and a fetched tree is not verified. A path
+# with an empty, ".", ".." or ".git" component would reach outside the work
+# tree or into the Git directory when used as a file name. Git refuses to
+# check such a path out; this command refuses to touch it.
+unsafe_path() {
+  local lower=${1,,}
+
+  [[ -z $1 || $1 == /* || /$1/ == *//* || /$1/ == */./* || /$1/ == */../* || /$lower/ == */.git/* ]]
+}
+
 # The paths the incoming commits change, and every directory above them.
 declare -A incoming=()
 declare -A incoming_dirs=()
 while IFS= read -r -d '' path; do
+  unsafe_path "$path" && finish FAILED "the update holds a path Git will not check out: $path"
   incoming[$path]=1
   while [[ $path == */* ]]; do
     path=${path%/*}
@@ -246,6 +257,7 @@ restored=()
 staged_only=()
 declare -A in_the_way_seen=()
 mark_in_the_way() {
+  unsafe_path "$1" && finish FAILED "refusing to move an unsafe path: $1"
   [[ -n ${in_the_way_seen[$1]+present} ]] && return
   in_the_way_seen[$1]=1
   in_the_way+=("$1")
@@ -356,10 +368,12 @@ moved=0
 note=
 declare -A reported_restore=()
 
+# The set-aside tree is owner-only from the top, so a file that sat in a
+# private directory is not readable by others in its new place.
 new_aside_root() {
   local serial=1
 
-  mkdir -p -- "$aside_parent" || return 1
+  mkdir -p -- "$aside_parent" && chmod 700 -- "$aside_parent" || return 1
   aside_root=$aside_parent/$stamp
   until mkdir -- "$aside_root" 2>/dev/null; do
     serial=$((serial + 1))
@@ -394,6 +408,7 @@ for attempt in 1 2 3 4 5; do
     details+=("moved $path -> $aside")
   done
   for path in "${staged_only[@]}"; do
+    unsafe_path "$path" && finish FAILED "refusing to export an unsafe path: $path$note"
     exported=$(GIT_LITERAL_PATHSPECS=1 g checkout-index --temp -- "$path" 2>/dev/null) ||
       finish FAILED "could not keep the staged version of $path$note"
     exported=${exported%%$'\t'*}

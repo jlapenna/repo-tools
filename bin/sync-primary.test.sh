@@ -416,6 +416,42 @@ rm -rf "$primary/nested" "$primary/.git/primary-sync"
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "sync did not recover once the nested checkout was gone: $output"
 
+# A fetched tree is not verified, so the update can name a path that climbs
+# out of the work tree. The sync refuses before touching anything, and the
+# file such a path points at stays where it is. The set-aside tree itself is
+# owner-only.
+printf 'victim\n' >"$test_root/victim"
+blob=$(printf 'evil\n' | git -C "$publisher" hash-object -w --stdin)
+tree_of() { # mode, name, object id -> id of a tree holding that one entry
+  python3 -c 'import sys; sys.stdout.buffer.write(sys.argv[1].encode() + b" " + sys.argv[2].encode() + b"\0" + bytes.fromhex(sys.argv[3]))' "$@" |
+    git -C "$publisher" hash-object -t tree -w --literally --stdin
+}
+climb=$(tree_of 100644 victim "$blob")
+climb=$(tree_of 40000 .. "$climb")
+climb=$(tree_of 40000 .. "$climb")
+git -C "$publisher" read-tree HEAD
+main_tree=$(git -C "$publisher" ls-tree HEAD | {
+  cat
+  printf '040000 tree %s\ta\n' "$climb"
+} | git -C "$publisher" mktree)
+safe_head=$(git -C "$publisher" rev-parse HEAD)
+evil=$(git -C "$publisher" commit-tree "$main_tree" -p "$safe_head" -m climb)
+git -C "$publisher" push --quiet origin "$evil:refs/heads/main" 2>/dev/null
+climb_head=$(git -C "$primary" rev-parse HEAD)
+sync "$primary"
+[[ $status -eq 1 ]] && grep -q '^FAILED	.*holds a path Git will not check out: a/../../victim' <<<"$output" ||
+  fail "a path climbing out of the work tree was not refused: $status $output"
+[[ $(cat "$test_root/victim") == victim && $(git -C "$primary" rev-parse HEAD) == "$climb_head" && ! -e $primary/.git/primary-sync ]] ||
+  fail 'the sync acted on a path outside the work tree'
+git -C "$publisher" push --quiet --force origin "$safe_head:refs/heads/main" 2>/dev/null
+git -C "$primary" fetch --quiet
+advance_remote owner-only
+printf 'local edit\n' >>"$primary/file.txt"
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "sync did not recover after the unsafe update was withdrawn: $status $output"
+[[ $(stat -c %a "$primary/.git/primary-sync") == 700 ]] || fail 'the set-aside tree is not owner-only'
+clear_aside
+
 # Two sessions syncing at once: the lock makes the second one wait, so it
 # sees an up-to-date checkout instead of acting on the first one's refusal
 # and moving the file the update just tracked.
