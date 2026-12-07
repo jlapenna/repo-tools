@@ -234,9 +234,12 @@ repository-specific deployment-source rules:
    git -C <primary-checkout> stash push -m "primary-sync <UTC time>: tracked edits set aside before fast-forward"
    ```
 
-   One case needs care first. Where an edit replaced a tracked file with a
-   directory, the stash restores the file and deletes whatever the directory
-   holds. Rename that directory aside as in step 6 before stashing.
+   Before stashing, rename aside as in step 6 anything on disk that sits on
+   a changed tracked path without being a tracked edit. The stash restores
+   the tracked version over it, which deletes it or copies a private file
+   into Git's object store. There are three cases: a directory that replaced
+   a tracked file, a file that replaced a tracked directory, and a file kept
+   on disk at a path whose deletion is staged (`git rm --cached`).
 5. Fast-forward to the fetched upstream, regardless of whether other
    sessions currently have a cwd beneath the primary checkout. The flag makes
    Git refuse, instead of silently replacing, an ignored local file that an
