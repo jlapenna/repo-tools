@@ -396,11 +396,10 @@ deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY
 in that environment and set the repository variable `AGENT_LCARS_CLIENT_ID`. The
 job requests a repository token with write access to contents, issues and pull requests.
 
-Let release-please update the version fields. For a single-commit PR, give the
-commit a conventional subject such as `fix: handle a missing cache`. For a
-multi-commit PR, give the PR a conventional title. GitHub uses that text as the
-default squash subject. The required `verify` check validates the default
-against the types in `changelog-sections`: release-please skips a release whose
+Let release-please update the version fields. Give the pull request a
+conventional title such as `fix: handle a missing cache`. GitHub uses it as
+the squash subject. The required `verify` check validates the title against
+the types in `changelog-sections`: release-please skips a release whose
 commits all have a hidden or unlisted type, so none is hidden and no other type
 is accepted. Keep the conventional subject if you edit the squash message
 during merge.
