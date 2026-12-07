@@ -3,9 +3,10 @@
 #
 # A primary checkout is never an editing surface, so uncommitted edits found
 # there do not keep it behind. Edits the incoming commits do not touch stay
-# where they are. Only what blocks the fast-forward is set aside, by renaming
-# it in place: a rename is atomic, keeps a private file's mode and contents
-# out of Git's object store, and cannot lose a save that lands mid-sync.
+# where they are. Only what blocks the fast-forward is set aside, by moving
+# it into the repository's Git directory: a rename is atomic, keeps a private
+# file's mode and contents out of Git's object store, cannot lose a save that
+# lands mid-sync, and leaves nothing in the work tree for "git add" to find.
 #
 # One writer at a time: the whole decision, set-aside and fast-forward run
 # under a lock in the repository's common Git directory, so two sessions
@@ -33,14 +34,15 @@ followed by indented lines naming anything it set aside.
   FAILED   could not fetch, lock, set aside or fast-forward (exit 1)
 
 Uncommitted edits to files the incoming commits do not touch stay where they
-are. Whatever blocks the fast-forward is set aside, never discarded, by
-renaming it in place to "<path>.primary-sync-<UTC time>": a tracked file with
-local edits that an incoming commit changes, an untracked or ignored file an
-incoming commit would overwrite, and a file or directory standing where the
-update needs a different one. The incoming version is then checked out
-beside it. A staged version that differs from the file on disk is written
-out as "<path>.primary-sync-<UTC time>.staged". Nothing is stashed, and the
-set-aside names are ignored through .git/info/exclude.
+are. Whatever blocks the fast-forward is moved, never discarded, to
+".git/primary-sync/<UTC time>/files/<path>": a tracked file with local edits
+that an incoming commit changes, an untracked or ignored file an incoming
+commit would overwrite, and a file or directory standing where the update
+needs a different one. The incoming version is then checked out. A staged
+version that differs from the file on disk is written to
+".git/primary-sync/<UTC time>/staged/<path>". Nothing is stashed, and nothing
+set aside can be picked up by "git add". Copy what you need from there into
+a feature worktree, then delete the directory.
 
 Options:
   --dry-run            Report the plan without contacting the remote.
@@ -132,29 +134,48 @@ if ((!dry_run)); then
   flock -w "$lock_wait" 9 || finish FAILED "another primary sync held the lock for ${lock_wait}s"
 fi
 
-branch=$(g symbolic-ref --quiet --short HEAD 2>/dev/null || true)
-[[ -n $branch ]] || finish SKIPPED 'detached HEAD'
-upstream=$(g rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
-remote=$(g config --get "branch.$branch.remote" 2>/dev/null || true)
-merge_ref=$(g config --get "branch.$branch.merge" 2>/dev/null || true)
-if [[ -z $upstream || -z $remote || $remote == . || -z $merge_ref ]]; then
-  finish SKIPPED 'current branch has no remote upstream'
-fi
+# Read which branch is checked out and what it tracks.
+read_branch() {
+  branch=$(g symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  [[ -n $branch ]] || finish SKIPPED 'detached HEAD'
+  upstream=$(g rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+  remote=$(g config --get "branch.$branch.remote" 2>/dev/null || true)
+  merge_ref=$(g config --get "branch.$branch.merge" 2>/dev/null || true)
+  if [[ -z $upstream || -z $remote || $remote == . || -z $merge_ref ]]; then
+    finish SKIPPED 'current branch has no remote upstream'
+  fi
+}
 
+read_branch
 if ((dry_run)); then
   default_ref=$(g symbolic-ref --quiet --short "refs/remotes/$remote/HEAD" 2>/dev/null || true)
   [[ -z $default_ref ]] || default_ref=refs/heads/${default_ref#"$remote/"}
 else
+  fetched_remote=$remote
   GIT_TERMINAL_PROMPT=0 g fetch --quiet "$remote" 2>/dev/null || finish FAILED "fetch from $remote failed"
   default_ref=$(GIT_TERMINAL_PROMPT=0 g ls-remote --symref "$remote" HEAD 2>/dev/null |
     awk '$1 == "ref:" && $3 == "HEAD" { print $2; exit }')
+  # The network calls take time, and the checkout may have switched branches
+  # meanwhile. Everything below is decided from what is checked out now.
+  read_branch
+  [[ $remote == "$fetched_remote" ]] ||
+    finish FAILED "the checkout switched to a branch of $remote during the fetch"
 fi
 [[ -n $default_ref ]] || finish SKIPPED "cannot determine $remote default branch"
 if [[ $merge_ref != "$default_ref" || $upstream != "$remote/${default_ref#refs/heads/}" ]]; then
   finish SKIPPED "current branch is not $remote default (${default_ref#refs/heads/})"
 fi
 
-counts=$(g rev-list --left-right --count 'HEAD...@{upstream}' 2>/dev/null || true)
+# Pin both ends. Every later step uses these commits, and the fast-forward
+# only runs while the checkout is still on this branch at this commit.
+base=$(g rev-parse --quiet --verify 'HEAD^{commit}' 2>/dev/null || true)
+target=$(g rev-parse --quiet --verify '@{upstream}^{commit}' 2>/dev/null || true)
+[[ -n $base && -n $target ]] || finish FAILED 'could not resolve HEAD and its upstream'
+unchanged() {
+  [[ $(g symbolic-ref --quiet --short HEAD 2>/dev/null) == "$branch" && $(g rev-parse --quiet --verify HEAD 2>/dev/null) == "$base" ]]
+}
+
+counts=$(g rev-list --left-right --count "$base...$target" 2>/dev/null || true)
 read -r ahead behind <<<"$counts"
 if ! [[ ${ahead:-} =~ ^[0-9]+$ && ${behind:-} =~ ^[0-9]+$ ]]; then
   finish FAILED 'could not compare HEAD with upstream'
@@ -177,6 +198,31 @@ for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge re
   fi
 done
 [[ -z $(g ls-files --unmerged 2>/dev/null) ]] || finish SKIPPED 'unfinished Git operation (unmerged paths)'
+
+# The paths the incoming commits change, and every directory above them.
+declare -A incoming=()
+declare -A incoming_dirs=()
+while IFS= read -r -d '' path; do
+  incoming[$path]=1
+  while [[ $path == */* ]]; do
+    path=${path%/*}
+    incoming_dirs[$path]=1
+  done
+done < <(g diff --name-only -z --no-renames "$base" "$target" 2>/dev/null)
+
+# A local path is related to the update when an incoming commit changes it,
+# changes something beneath it, or changes one of the directories above it
+# (a file arriving where a local directory stands, or the reverse).
+related() {
+  local path=$1
+
+  [[ -n ${incoming[$path]+present} || -n ${incoming_dirs[$path]+present} ]] && return 0
+  while [[ $path == */* ]]; do
+    path=${path%/*}
+    [[ -n ${incoming[$path]+present} ]] && return 0
+  done
+  return 1
+}
 
 # Print the outermost ancestor of a path that exists in the checkout as
 # something other than a directory: a file or symlink standing where one of
@@ -205,19 +251,31 @@ mark_in_the_way() {
   in_the_way+=("$1")
 }
 
-# Git carries edits to files the incoming commits do not touch through the
+# A path moves with its directory when one of the directories above it is
+# set aside too.
+moves_with_ancestor() {
+  local ancestor=$1
+
+  while [[ $ancestor == */* ]]; do
+    ancestor=${ancestor%/*}
+    [[ -n ${in_the_way_seen[$ancestor]+present} ]] && return 0
+  done
+  return 1
+}
+
+# Git carries edits to paths unrelated to the update through the
 # fast-forward, and they stay where they are. What is in the way:
-#   - a tracked path with local changes that the incoming commits also
-#     change, whatever now sits there: an edited file, a directory that
-#     replaced the file, a file kept where a deletion is staged;
+#   - a related tracked path with local changes, whatever now sits there: an
+#     edited file, a directory that replaced the file, a file kept where a
+#     deletion is staged, a newly staged file;
 #   - a file standing where one of such a path's directories was;
-#   - an untracked or ignored path where an incoming commit adds one.
-# A blocking path can also hold staged content that differs from the file on
-# disk. That version exists only in the index, so it is written out beside
-# the path before the index entry is reset.
+#   - an untracked or ignored path where an incoming commit adds one, and a
+#     directory the update turns into a file while it holds untracked files.
+# A related path can also hold staged content that differs from the file on
+# disk. That version exists only in the index, so it is written out before
+# the index entry is reset.
 find_what_blocks() {
-  local path blocked staged
-  local -A incoming=()
+  local path blocked
   local -A changed_on_disk=()
 
   in_the_way=()
@@ -226,10 +284,7 @@ find_what_blocks() {
   restored=()
   staged_only=()
   while IFS= read -r -d '' path; do
-    incoming[$path]=1
-  done < <(g diff --name-only -z --no-renames HEAD '@{upstream}' 2>/dev/null)
-  while IFS= read -r -d '' path; do
-    [[ -n ${incoming[$path]+present} ]] || continue
+    related "$path" || continue
     changed_on_disk[$path]=1
     blocking+=("$path")
     blocked=$(non_directory_ancestor "$path")
@@ -241,14 +296,12 @@ find_what_blocks() {
       restored+=("$path")
     fi
   done < <(g diff --name-only -z --no-renames --ignore-submodules=all HEAD 2>/dev/null)
-  # A staged change whose file on disk was edited back to match HEAD shows up
-  # only when the index is compared: the file can stay, the index entry
-  # still has to be reset.
+  # A staged change whose file on disk matches HEAD, or is gone, shows up
+  # only when the index is compared.
   while IFS= read -r -d '' path; do
-    [[ -n ${incoming[$path]+present} ]] || continue
+    related "$path" || continue
     [[ -n ${changed_on_disk[$path]+present} ]] || blocking+=("$path")
-    staged=$(g rev-parse --quiet --verify ":0:$path" 2>/dev/null || true)
-    if [[ -n $staged ]] &&
+    if g rev-parse --quiet --verify ":0:$path" >/dev/null 2>&1 &&
       ! GIT_LITERAL_PATHSPECS=1 g diff --quiet --no-ext-diff -- "$path" 2>/dev/null; then
       staged_only+=("$path")
     fi
@@ -257,97 +310,100 @@ find_what_blocks() {
     blocked=$(non_directory_ancestor "$path")
     if [[ -n $blocked ]]; then
       # A tracked file the update itself turns into a directory is Git's job.
-      g cat-file -e "HEAD:$blocked" 2>/dev/null || mark_in_the_way "$blocked"
+      [[ $(g cat-file -t "$base:$blocked" 2>/dev/null) == blob ]] || mark_in_the_way "$blocked"
     elif [[ -e $primary/$path || -L $primary/$path ]]; then
       # So is a tracked directory the update turns into a file, unless it
       # holds untracked or ignored files: Git will not remove those, and the
-      # whole directory moves aside with them.
-      if ! g cat-file -e "HEAD:$path" 2>/dev/null; then
+      # whole directory is set aside with them.
+      if ! g cat-file -e "$base:$path" 2>/dev/null; then
         mark_in_the_way "$path"
       elif [[ -d $primary/$path && ! -L $primary/$path &&
         -n $(GIT_LITERAL_PATHSPECS=1 g ls-files --others -- "$path/" 2>/dev/null | head -n 1) ]]; then
         mark_in_the_way "$path"
       fi
     fi
-  done < <(g diff --name-only -z --no-renames --diff-filter=A HEAD '@{upstream}' 2>/dev/null)
+  done < <(g diff --name-only -z --no-renames --diff-filter=A "$base" "$target" 2>/dev/null)
 }
 
 find_what_blocks
 if ((dry_run)); then
-  detail="fast-forward $branch by $behind commit(s)"
-  ((${#in_the_way[@]})) && detail+="; rename ${#in_the_way[@]} path(s) aside"
+  planned=0
   for path in "${in_the_way[@]}"; do
-    details+=("would rename $path")
+    moves_with_ancestor "$path" && continue
+    planned=$((planned + 1))
+    details+=("would move $path")
   done
   for path in "${staged_only[@]}"; do
-    details+=("would keep the staged version of $path beside it")
+    details+=("would keep the staged version of $path")
   done
   for path in "${restored[@]}"; do
     details+=("would restore $path (deleted locally, changed by the update)")
   done
+  detail="fast-forward $branch by $behind commit(s)"
+  ((planned)) && detail+="; move $planned path(s) aside"
   finish PLANNED "$detail"
 fi
 
-# Each pass renames what blocks, drops staged changes on the blocking paths so
-# their index entries match HEAD again, and tries the fast-forward. A save
-# that lands on a blocking path after its rename makes Git refuse; the next
-# pass renames that save aside too.
+# Each pass moves what blocks into its own directory under the Git
+# directory, resets the index entries of the blocking paths so they match
+# HEAD again, and tries the fast-forward. A save that lands on a blocking
+# path after it was moved makes Git refuse; the next pass moves that save
+# aside too.
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
-renamed=0
+aside_parent=$common_dir/primary-sync
+aside_root=
+moved=0
+note=
 declare -A reported_restore=()
 
-# Print a name beside a path that nothing occupies yet.
-free_aside_name() {
-  local name=$1.primary-sync-$stamp$2
+new_aside_root() {
   local serial=1
 
-  while [[ -e $primary/$name || -L $primary/$name ]]; do
+  mkdir -p -- "$aside_parent" || return 1
+  aside_root=$aside_parent/$stamp
+  until mkdir -- "$aside_root" 2>/dev/null; do
     serial=$((serial + 1))
-    name=$1.primary-sync-$stamp-$serial$2
+    ((serial <= 1000)) || return 1
+    aside_root=$aside_parent/$stamp-$serial
   done
-  printf '%s' "$name"
 }
 
-# A file that was ignored (a local credential, say) must not become an
-# ordinary untracked file under its new name, where "git add -A" would pick
-# it up. Ignore every set-aside name before creating the first one.
-keep_aside_names_ignored() {
-  local exclude=$common_dir/info/exclude
-  local pattern='*.primary-sync-*'
-
-  grep -qxF -- "$pattern" "$exclude" 2>/dev/null && return 0
-  mkdir -p -- "$common_dir/info" || return 1
-  {
-    [[ ! -s $exclude || -z $(tail -c1 -- "$exclude") ]] || printf '\n'
-    printf '%s\n' '# repo-sync-primary: paths set aside before a fast-forward' "$pattern"
-  } >>"$exclude"
+stop_if_changed() {
+  unchanged || finish FAILED "the checkout changed branch or commit during the sync$note"
 }
 
 for attempt in 1 2 3 4 5; do
+  stop_if_changed
   if ((${#in_the_way[@]} || ${#staged_only[@]})); then
-    keep_aside_names_ignored || finish FAILED 'could not ignore set-aside names in info/exclude'
+    new_aside_root || finish FAILED "could not create a directory under $aside_parent$note"
   fi
   for path in "${in_the_way[@]}"; do
+    moves_with_ancestor "$path" && continue
     [[ -e $primary/$path || -L $primary/$path ]] || continue
-    aside=$(free_aside_name "$path" '')
-    mv -- "$primary/$path" "$primary/$aside" ||
-      finish FAILED "could not rename a path aside: $path"
-    renamed=$((renamed + 1))
-    details+=("renamed $path -> $aside")
+    # Moving a directory that holds another repository or a linked worktree
+    # would break it.
+    if [[ -d $primary/$path && ! -L $primary/$path &&
+      -n $(find "$primary/$path" -name .git -print -quit 2>/dev/null) ]]; then
+      finish FAILED "a directory in the way holds another Git checkout: $path$note"
+    fi
+    aside=$aside_root/files/$path
+    mkdir -p -- "$(dirname -- "$aside")" && mv -- "$primary/$path" "$aside" ||
+      finish FAILED "could not move a path aside: $path$note"
+    moved=$((moved + 1))
+    note="; moved $moved path(s) under $aside_parent"
+    details+=("moved $path -> $aside")
   done
   for path in "${staged_only[@]}"; do
     exported=$(GIT_LITERAL_PATHSPECS=1 g checkout-index --temp -- "$path" 2>/dev/null) ||
-      finish FAILED "could not keep the staged version of $path"
+      finish FAILED "could not keep the staged version of $path$note"
     exported=${exported%%$'\t'*}
-    [[ -n $exported && -f $primary/$exported ]] || continue
-    aside=$(free_aside_name "$path" .staged)
-    if [[ ! -s $primary/$exported ]]; then
-      rm -f -- "$primary/$exported"
-    elif mkdir -p -- "$(dirname -- "$primary/$aside")" && mv -- "$primary/$exported" "$primary/$aside"; then
+    aside=$aside_root/staged/$path
+    if [[ -n $exported && -f $primary/$exported ]] &&
+      mkdir -p -- "$(dirname -- "$aside")" && mv -- "$primary/$exported" "$aside"; then
       details+=("kept the staged version of $path -> $aside")
     else
-      rm -f -- "$primary/$exported"
-      finish FAILED "could not keep the staged version of $path"
+      [[ -z $exported ]] || rm -f -- "$primary/$exported"
+      finish FAILED "could not keep the staged version of $path$note"
     fi
   done
   for path in "${restored[@]}"; do
@@ -355,6 +411,8 @@ for attempt in 1 2 3 4 5; do
     reported_restore[$path]=1
     details+=("restored $path (deleted locally, changed by the update)")
   done
+  # Nothing needed moving after all: leave no empty directory behind.
+  [[ -z $aside_root ]] || rmdir -- "$aside_root" "$aside_parent" 2>/dev/null || true
   if ((${#blocking[@]})); then
     printf '%s\0' "${blocking[@]}" |
       GIT_LITERAL_PATHSPECS=1 g reset --quiet --pathspec-from-file=- --pathspec-file-nul >/dev/null 2>&1
@@ -364,16 +422,13 @@ for attempt in 1 2 3 4 5; do
   # local file that an incoming commit tracks. Autostash is off so Git
   # reports a blocker before moving HEAD instead of reapplying edits into
   # conflicts.
-  if g -c merge.autoStash=false merge --ff-only --no-autostash --no-overwrite-ignore --quiet '@{upstream}' 2>/dev/null &&
-    [[ $(g rev-parse HEAD) == $(g rev-parse '@{upstream}') ]]; then
-    note=
-    ((renamed > 0)) && note="; renamed $renamed path(s) to *.primary-sync-$stamp"
+  stop_if_changed
+  if g -c merge.autoStash=false merge --ff-only --no-autostash --no-overwrite-ignore --quiet "$target" 2>/dev/null &&
+    [[ $(g symbolic-ref --quiet --short HEAD 2>/dev/null) == "$branch" && $(g rev-parse HEAD) == "$target" ]]; then
     finish UPDATED "$branch by $behind commit(s)$note"
   fi
   find_what_blocks
-  ((${#in_the_way[@]})) || break
+  ((${#in_the_way[@]} || ${#blocking[@]})) || break
 done
 
-note=
-((renamed > 0)) && note="; $renamed path(s) remain renamed to *.primary-sync-$stamp"
 finish FAILED "fast-forward failed$note"

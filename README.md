@@ -127,8 +127,8 @@ health checks.
   primary checkout of the repository containing `<checkout>`, under a
   per-repository lock. Uncommitted edits found there never keep it behind:
   edits the incoming commits do not touch stay in place, and whatever blocks
-  the fast-forward is renamed in place to `<path>.primary-sync-<UTC time>`
-  (nothing is stashed or deleted, and the renamed names are ignored). A
+  the fast-forward is moved to `.git/primary-sync/<UTC time>/` (nothing is
+  stashed or deleted, and nothing set aside can be staged by accident). A
   primary that is not on the remote default branch, has local commits on it,
   or is in the middle of a Git operation is left alone (exit 3).
 - `repo-check-dependencies` — validate a pnpm frozen lockfile and report

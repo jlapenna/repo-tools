@@ -33,8 +33,8 @@ sessions having that cwd do not block it, and neither do uncommitted edits
 found there: a primary checkout is never an editing surface. Run
 `repo-sync-primary` for it (see "Syncing the primary checkout" below): edits
 the incoming commits do not touch stay exactly where they are, and only what
-blocks the fast-forward is renamed aside in place. Never extend this to
-feature worktrees.
+blocks the fast-forward is moved aside, under `.git/primary-sync/`. Never
+extend this to feature worktrees.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -232,34 +232,34 @@ contacting the remote or changing anything.
 
 What it does with uncommitted work in the primary:
 
-- **Edits the incoming commits do not touch stay exactly where they are**,
+- **Edits unrelated to the incoming commits stay exactly where they are**,
   staged or not. They may be someone's live work, such as an OpenDesign
   project open in the app. Untracked and ignored files the update does not
   overwrite stay too.
-- **Whatever blocks the fast-forward is renamed in place** to
-  `<path>.primary-sync-<UTC time>`, and the incoming version is checked out
-  beside it: an edited tracked file an incoming commit also changes, an
+- **Whatever blocks the fast-forward is moved** to
+  `.git/primary-sync/<UTC time>/files/<path>`, and the incoming version is
+  checked out: an edited tracked file an incoming commit also changes, an
   untracked or ignored file an incoming commit adds, and a file or directory
-  standing where the update needs a different one. Nothing is stashed,
-  reset away or deleted. A private file keeps its mode and stays out of
-  Git's object store, and the renamed names are ignored through
-  `.git/info/exclude`, so `git add -A` cannot commit one.
+  standing where the update needs a different one. Nothing is stashed, reset
+  away or deleted. Inside the Git directory a private file keeps its mode,
+  stays out of the object store, and cannot be picked up by `git add`.
 - **A staged version that differs from the file on disk** exists only in the
-  index, so it is written out as `<path>.primary-sync-<UTC time>.staged`.
+  index, so it is written to `.git/primary-sync/<UTC time>/staged/<path>`.
 
 Read its first line, `STATUS<TAB>primary path<TAB>detail`:
 
-- `UPDATED` or `CURRENT`: the sync is done. Report every indented `renamed`,
-  `kept` and `restored` line it printed, so whoever made those edits can
-  find them beside the incoming files. To continue that work, copy the
-  renamed file into a feature worktree; do not move it back over the
-  primary checkout's file.
+- `UPDATED` or `CURRENT`: the sync is done. Report every indented `moved`,
+  `kept` and `restored` line it printed, with the full destination, so
+  whoever made those edits can find them. To continue that work, copy the
+  file from there into a feature worktree; never back over the primary
+  checkout's file. Delete the `primary-sync/<UTC time>` directory once its
+  contents are recovered or known to be unwanted.
 - `SKIPPED` (exit 3): the primary stays behind by rule, because it is not on
   the remote default branch, holds local commits on it, or is in the middle
   of a merge, cherry-pick, revert, rebase, bisect or `am`. Report the detail;
   do not reset, rebase, abort or switch it.
 - `FAILED` (exit 1): report the detail as a separate synchronization
-  failure, with any paths it had already renamed.
+  failure, with any paths it had already moved.
 
 Never present merged work as fully cleaned up without either completing this
 sync or disclosing why the primary remains behind.
