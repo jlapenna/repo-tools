@@ -231,23 +231,34 @@ repository-specific deployment-source rules:
    git -C <primary-checkout> stash push -m "primary-sync <UTC time>: tracked edits set aside before fast-forward"
    ```
 
-4. Run `git -C <primary-checkout> pull --ff-only` regardless of whether other
-   sessions currently have a cwd beneath the primary checkout.
-5. If Git refuses because untracked files would be overwritten, set aside
-   exactly the paths it names, then repeat step 4:
+4. Fast-forward to the fetched upstream, regardless of whether other
+   sessions currently have a cwd beneath the primary checkout. The flag makes
+   Git refuse, instead of silently replacing, an ignored local file that an
+   incoming commit now tracks:
 
    ```bash
-   git -C <primary-checkout> stash push --include-untracked \
-     -m "primary-sync <UTC time>: untracked files set aside before fast-forward" -- <named paths>
+   git -C <primary-checkout> merge --ff-only --no-overwrite-ignore '@{upstream}'
    ```
 
-   Leave every other untracked file in place. Never use a broad `git clean`
-   here, or `--include-untracked` without those paths.
+5. If Git refuses because untracked files would be overwritten, set aside
+   exactly the paths it names, then repeat step 4. `--literal-pathspecs`
+   keeps a name such as `config[dev].json` from matching other files, and
+   `--all` covers ignored files as well as untracked ones:
+
+   ```bash
+   git -C <primary-checkout> --literal-pathspecs stash push --all \
+     -m "primary-sync <UTC time>: local files set aside before fast-forward" -- <named paths>
+   ```
+
+   Leave every other untracked or ignored file in place. Never use a broad
+   `git clean` here, or `--all` or `--include-untracked` without those paths.
 6. Verify the local base and its upstream resolve to the same commit.
 7. Report each stash entry you created and the paths in it. Stash entries are
    shared by all of the repository's worktrees, so whoever made the edits
    recovers them where they belong: `git stash list`, then
-   `git stash apply <entry>` in a feature worktree.
+   `git stash apply <entry>` in a feature worktree. A set-aside file that the
+   incoming commits now track cannot be applied over the tracked copy; read
+   it with `git show '<entry>^3:<path>'` and reconcile the two by hand.
 
 If the verified primary checkout still cannot fast-forward (it is on another
 branch, or its base branch holds local commits the remote lacks), report that
