@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.0](https://github.com/jlapenna/repo-tools/compare/v4.20.5...v4.21.0) (2026-12-07)
+
+
+### Features
+
+* **skills:** add shared open-design skill for worktree-isolated runs ([#356](https://github.com/jlapenna/repo-tools/issues/356)) ([ae3495a](https://github.com/jlapenna/repo-tools/commit/ae3495a2f00dae963ed402764b17339fb5d959f8))
+
 ## [4.20.5](https://github.com/jlapenna/repo-tools/compare/v4.20.4...v4.20.5) (2026-12-07)
 
 
