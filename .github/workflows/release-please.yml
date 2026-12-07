@@ -5,8 +5,8 @@ name: Release
 # the conventional-commit titles merged since the last release. Every commit
 # type is a visible changelog section, so release-please releases whenever it
 # runs with unreleased commits. A push that changes only the paths under
-# paths-ignore, which no consumer receives, does not start it; those changes
-# are listed in the next release.
+# paths-ignore, which no consumer receives, does not start it, and the
+# changelog may not list such a change.
 # Merging that PR creates the `vX.Y.Z` tag and GitHub release that consumers
 # pin: Renovate's npm and pre-commit managers only look up git dependencies by
 # tag.

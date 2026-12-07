@@ -375,8 +375,8 @@ a patch. The release workflow arms auto-merge on that PR; once it merges,
 release-please tags the commit `vX.Y.Z` and publishes the GitHub release. That
 tag is what consumers pin and what Renovate offers them.
 
-A merge that changes only files no consumer receives cuts no release; it is
-listed in the next one. `paths-ignore` in
+A merge that changes only files no consumer receives cuts no release, and the
+changelog may not list it. `paths-ignore` in
 `.github/workflows/release-please.yml` holds the list:
 
 - this repository's CI, infrastructure, jobs and contributor agent settings
