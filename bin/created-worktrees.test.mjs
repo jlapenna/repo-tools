@@ -485,7 +485,7 @@ test('standalone empty rerere retains a foreign live checkout',async t=>{
   child.kill();await new Promise(resolve=>child.once('exit',resolve));
 });
 
-test('landed checkouts bypass creation-age and stale operation checks in creation-age mode',t=>{
+test('clean landed checkouts bypass creation-age and stale operation checks, while dirty young ones stay',t=>{
   for(const blocker of ['fresh','stale-rebase']) {
     const f=fixture(t);
     writeFileSync(join(f.root,'bin','gh'),'#!/bin/sh\nprintf "[[]]\\n"\n',{mode:0o700});
@@ -497,6 +497,17 @@ test('landed checkouts bypass creation-age and stale operation checks in creatio
     const report=f.prune();assert.equal(report.status,0,report.stderr);assert.match(report.stdout,/SAFE.*landed:ancestor/);
     const r=f.prune('--delete');assert.equal(r.status,0,r.stderr+r.stdout);
     assert.match(r.stdout,/REMOVED/);assert.equal(existsSync(f.path),false);assert.deepEqual(f.archives(),[]);
+  }
+  // A fresh worktree created off main with uncommitted edits must NOT be wiped as landed:ancestor.
+  {
+    const f=fixture(t);
+    writeFileSync(join(f.root,'bin','gh'),'#!/bin/sh\nprintf "[[]]\\n"\n',{mode:0o700});
+    f.env.CREATED_TEST_AGE='fresh';
+    writeFileSync(join(f.path,'mixed'),'wip edit\n');
+    const r=f.prune('--delete');assert.equal(r.status,1,r.stderr+r.stdout);
+    assert.match(r.stdout,/KEEP.*creation-age-younger-than-window/);
+    assert.equal(readFileSync(join(f.path,'mixed'),'utf8'),'wip edit\n');
+    assert.deepEqual(f.archives(),[]);
   }
 });
 

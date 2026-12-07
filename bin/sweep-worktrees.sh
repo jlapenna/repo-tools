@@ -13,6 +13,9 @@
 # Missing PR ownership data is unverified, never permission to delete.
 # A rejected or missing gh credential exits 77 after the report.
 # Anything else is KEEP with the reason. Nothing is removed without --delete.
+# In unscoped sweeps, unlocked missing-directory worktree registrations are
+# reported as SAFE (prunable:directory-missing) and pruned on --delete while
+# keeping their branches.
 # Nested worktrees are removed before their parents. Removal goes through
 # safe-remove-worktree, which re-checks live processes and cleanliness.
 # Archiving modes (--park-*, --retire-created-hours) never archive landed work:
@@ -108,15 +111,17 @@ fi
 worktree_evidence() {
   local reason
   if [[ $CREATED_HOURS != 0 ]]; then
-    # Landed work is removed outright, never archived: check landing before
-    # creation-age or archiving-closure rules can refuse a finished checkout.
-    if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then
+    if reason=$(python3 "$here/created-worktree.py" eligible "$3" "$CREATED_HOURS" 2>&1); then
+      if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then echo "$landed"; else echo "$reason"; fi
+      return 0
+    fi
+    # A clean, verified-landed checkout has no uncommitted edits to archive or
+    # lose, so creation-age or stale-operation archiving refusals need not hold
+    # it back. Dirty checkouts must still satisfy creation-age eligibility.
+    if landed=$(landed_evidence "$1" "$2" 2>/dev/null) && [ "$(dirty_count "$3")" -eq 0 ]; then
       echo "$landed"; return 0
     fi
-    reason=$(python3 "$here/created-worktree.py" eligible "$3" "$CREATED_HOURS" 2>&1) || {
-      echo "$reason"; return 1;
-    }
-    echo "$reason"; return 0
+    echo "$reason"; return 1
   fi
   # Explicit cold-checkout retirement does not discard Git history or claim a
   # merge. Local inactivity/occupancy and preservation are its authority; PRs
@@ -311,7 +316,12 @@ for i in $order; do
     if git --git-dir="$COMMON" worktree list --porcelain | sed -n 's/^worktree //p' | awk -v p="$p/" 'index($0, p) == 1 { found=1 } END { exit !found }'; then
       emit KEEP "$p" "$b" 'nested-worktree-inside'; continue
     fi
-    remover="$here/remove-landed-worktree.sh"
+    # Only discard leftover edits when creation-age eligibility passed (or in
+    # non-creation-age archiving modes). Clean landed shortcuts use $REMOVER so
+    # any edit appearing after audit still aborts removal.
+    if [[ $CREATED_HOURS == 0 ]] || python3 "$here/created-worktree.py" eligible "$p" "$CREATED_HOURS" >/dev/null 2>&1; then
+      remover="$here/remove-landed-worktree.sh"
+    fi
   fi
   hook_status=0
   if [[ -n $REMOVE_HOOK ]]; then
