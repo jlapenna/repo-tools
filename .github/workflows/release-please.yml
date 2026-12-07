@@ -3,9 +3,13 @@ name: Release
 # release-please owns the version. Each push to main updates one release PR
 # that bumps package.json, the marketplace and the three plugin manifests from
 # the conventional-commit titles merged since the last release. Every commit
-# type is a visible changelog section, so every merged change releases. Merging that PR
-# creates the `vX.Y.Z` tag and GitHub release that consumers pin: Renovate's npm
-# and pre-commit managers only look up git dependencies by tag.
+# type is a visible changelog section, so release-please releases whenever it
+# runs with unreleased commits. It runs only when main differs from the last
+# release in something a consumer receives (scripts/release-needed.mjs); a
+# change to this repository's own tooling waits for the next such release.
+# Merging that PR creates the `vX.Y.Z` tag and GitHub release that consumers
+# pin: Renovate's npm and pre-commit managers only look up git dependencies by
+# tag.
 #
 # The token comes from the agent-lcars App, not GITHUB_TOKEN: a PR opened with
 # GITHUB_TOKEN never triggers workflows, so the required `verify` check would
@@ -24,8 +28,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  release-please:
+  shipped:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      needed: ${{ steps.check.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The decision compares main with the last release tag.
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check whether main differs from the last release in anything consumers receive
+        id: check
+        run: node scripts/release-needed.mjs
+
+  release-please:
+    needs: shipped
+    # A manual run releases whatever is unreleased.
+    if: needs.shipped.outputs.needed == 'true' || github.event_name == 'workflow_dispatch'
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10

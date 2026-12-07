@@ -367,13 +367,32 @@ version (`release-please-config.json`, `.release-please-manifest.json`). Each
 push to `main` updates one release PR that bumps `package.json`,
 `.claude-plugin/marketplace.json` and the three plugin manifests together,
 derived from the squash commit subjects on `main` since the last release.
-Every merged change cuts a release: `feat:` is a minor, `!` or a
-`BREAKING CHANGE:` footer in the squash message a major, and every other type
-(`fix:`, `docs:`, `test:`, `ci:`, `chore:` and the rest of
-`changelog-sections` in `release-please-config.json`) a patch. The release
-workflow arms auto-merge on that PR; once it merges, release-please tags the
-commit `vX.Y.Z` and publishes the GitHub release. That tag is what consumers
-pin and what Renovate offers them.
+Every merged change that reaches consumers cuts a release, whatever its commit
+type: `feat:` is a minor, `!` or a `BREAKING CHANGE:` footer in the squash
+message a major, and every other type (`fix:`, `docs:`, `test:`, `ci:`,
+`chore:` and the rest of `changelog-sections` in `release-please-config.json`)
+a patch. The release workflow arms auto-merge on that PR; once it merges,
+release-please tags the commit `vX.Y.Z` and publishes the GitHub release. That
+tag is what consumers pin and what Renovate offers them.
+
+A merge cuts no release while `main` differs from the last release only in
+files no consumer receives; those changes are listed in the next release.
+`scripts/release-needed.mjs` holds the list and the release workflow runs it
+before release-please:
+
+- this repository's CI, infrastructure, jobs and contributor agent settings
+  (`.github/`, `infra/`, `.lcars/`, `.claude/`, `.codex/`), `docs/`, `evals/`
+  and the build inputs `scripts/`, `eslint/src/` and `eslint/test/`;
+- `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, the lockfile and
+  `pnpm-workspace.yaml`, the release-please files, and `renovate.json` with
+  `renovate-preset.json`, which Renovate reads from `main`;
+- tests and their fixtures (`*.test.*`, `*.spec.*`, `*.fixture.*`), wherever
+  they sit;
+- `package.json` when only `devDependencies` or `scripts` change.
+
+Any other path releases, including one added later. Run
+`node scripts/release-needed.mjs` on `main` to see the decision and the paths
+behind it; starting the Release workflow by hand releases regardless.
 
 The release job runs on `main` using the `release` GitHub Environment. Its
 deployment policy permits only the branch `main`. Store `RELEASE_APP_PRIVATE_KEY`
