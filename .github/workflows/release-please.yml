@@ -32,17 +32,58 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
       needed: ${{ steps.check.outputs.needed }}
+      armed: ${{ steps.armed.outputs.pr }}
     steps:
       - uses: actions/checkout@v7
         with:
-          # The decision compares main with the last release tag.
+          # release-please reads live main, so judge the branch tip rather than
+          # the pushed commit: a queued run must not decide on a commit main has
+          # moved past. The decision compares it with the last release tag.
+          ref: ${{ github.ref }}
           fetch-depth: 0
           persist-credentials: false
       - name: Check whether main differs from the last release in anything consumers receive
         id: check
         run: node scripts/release-needed.mjs
+      - name: Find a release PR still armed for a release main no longer needs
+        id: armed
+        # A shipped change can open and arm the release PR and then be reverted
+        # before it merges. A release started by hand stays armed.
+        if: steps.check.outputs.needed == 'false' && github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pr=$(gh pr list --repo "$GITHUB_REPOSITORY" --state open --label 'autorelease: pending' \
+            --json number,autoMergeRequest,headRefName,labels \
+            --jq '[.[] | select(.autoMergeRequest != null) | select(.headRefName | startswith("release-please--")) | select([.labels[].name] | index("release: manual") | not) | .number][0] // empty')
+          echo "pr=$pr" >>"$GITHUB_OUTPUT"
+
+  hold:
+    needs: shipped
+    if: needs.shipped.outputs.armed != ''
+    environment: release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          client-id: ${{ vars.AGENT_LCARS_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+      - name: Stop the release PR from merging by itself
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          PR: ${{ needs.shipped.outputs.armed }}
+        run: |
+          gh pr merge "$PR" --disable-auto --repo "$GITHUB_REPOSITORY"
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body 'Auto-merge is off: `main` no longer differs from the last release in anything consumers receive (`scripts/release-needed.mjs`). The next change that does will update this PR and arm it again. Merging it by hand still releases.'
 
   release-please:
     needs: shipped
@@ -69,4 +110,11 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           PR: ${{ fromJSON(steps.release.outputs.pr || '{}').number }}
-        run: gh pr merge "$PR" --auto --squash --repo "$GITHUB_REPOSITORY"
+          MANUAL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: |
+          if [[ "$MANUAL" == true ]]; then
+            # Later pushes that ship nothing must not disarm a release started by hand.
+            gh label create 'release: manual' --repo "$GITHUB_REPOSITORY" --force --description 'Release started by hand; stays armed'
+            gh pr edit "$PR" --repo "$GITHUB_REPOSITORY" --add-label 'release: manual'
+          fi
+          gh pr merge "$PR" --auto --squash --repo "$GITHUB_REPOSITORY"
