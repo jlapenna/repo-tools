@@ -4,9 +4,9 @@ name: Release
 # that bumps package.json, the marketplace and the three plugin manifests from
 # the conventional-commit titles merged since the last release. Every commit
 # type is a visible changelog section, so release-please releases whenever it
-# runs with unreleased commits. It runs only when main differs from the last
-# release in something a consumer receives (scripts/release-needed.mjs); a
-# change to this repository's own tooling waits for the next such release.
+# runs with unreleased commits. A push that changes only the paths under
+# paths-ignore, which no consumer receives, does not start it, and the
+# changelog may not list such a change.
 # Merging that PR creates the `vX.Y.Z` tag and GitHub release that consumers
 # pin: Renovate's npm and pre-commit managers only look up git dependencies by
 # tag.
@@ -18,6 +18,38 @@ name: Release
 on:
   push:
     branches: [main]
+    # Consumers receive the npm package (`files` in package.json), the
+    # pre-commit hooks, the agent plugin and its marketplace manifests. A path
+    # not listed here releases, including one added later.
+    paths-ignore:
+      # This repository's CI, infrastructure, jobs, contributor agent settings,
+      # documentation, skill evals and build inputs.
+      - .claude/**
+      - .codex/**
+      - .github/**
+      - .lcars/**
+      - docs/**
+      - eslint/src/**
+      - eslint/test/**
+      - evals/**
+      - infra/**
+      - scripts/**
+      - .gitignore
+      - AGENTS.md
+      - ARCHITECTURE.md
+      - README.md
+      # A consumer's package manager ignores a dependency's lockfile and
+      # workspace settings.
+      - pnpm-lock.yaml
+      - pnpm-workspace.yaml
+      - release-please-config.json
+      # Renovate reads the preset from main, so a release does not deliver it.
+      - renovate-preset.json
+      - renovate.json
+      # Tests and fixtures travel inside shipped directories but run nowhere else.
+      - '**/*.test.*'
+      - '**/*.spec.*'
+      - '**/*.fixture.*'
   workflow_dispatch:
 
 permissions:
@@ -28,26 +60,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  shipped:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      needed: ${{ steps.check.outputs.needed }}
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The decision compares main with the last release tag.
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Check whether main differs from the last release in anything consumers receive
-        id: check
-        run: node scripts/release-needed.mjs
-
   release-please:
-    needs: shipped
-    # A manual run releases whatever is unreleased.
-    if: needs.shipped.outputs.needed == 'true' || github.event_name == 'workflow_dispatch'
+    if: github.ref == 'refs/heads/main'
     environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
