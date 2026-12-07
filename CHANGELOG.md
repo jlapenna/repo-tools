@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.21.2](https://github.com/jlapenna/repo-tools/compare/v4.21.1...v4.21.2) (2026-12-07)
+
+
+### Bug Fixes
+
+* **worktree-hygiene:** rename every non-edit on a changed path before the primary-sync stash ([#360](https://github.com/jlapenna/repo-tools/issues/360)) ([87110a2](https://github.com/jlapenna/repo-tools/commit/87110a27d3cad8e8418c69879c086175d72c81e7))
+
 ## [4.21.1](https://github.com/jlapenna/repo-tools/compare/v4.21.0...v4.21.1) (2026-12-07)
 
 
