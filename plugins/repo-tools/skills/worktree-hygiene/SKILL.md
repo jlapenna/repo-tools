@@ -227,9 +227,16 @@ sessions cannot act on the same refusal. Do not reproduce it by hand with
 `git stash`, `git reset`, `git clean` or `git pull` in a primary checkout:
 hand-run versions lost files in the states its test now covers.
 `repo-sync-primary --dry-run <primary-checkout>` prints the plan without
-contacting the remote or changing anything. `repo-sync-primary --version`
-prints the installed release (4.23.0 or later; an older one rejects the
-option), for guidance that needs a fix from a given release.
+contacting the remote or changing anything.
+
+Before syncing, run `repo-sync-primary --version`. It must print
+`repo-sync-primary 4.23.1` or a later release: an older one restores a file
+that was deleted in the primary, follows a base branch that tracks a remote
+other than `origin`, or rejects the option. When the command is missing,
+older or rejects `--version`, leave the primary as it is, read from
+`origin/<base>` with `git show`, and report that repo-tools needs updating
+on that account. This is the only place that release is written; other
+guidance links here instead of repeating it.
 
 It never overwrites, deletes or takes away a file that has local changes:
 
@@ -267,7 +274,7 @@ Read its first line, `STATUS<TAB>primary path<TAB>detail`:
   `git restore --source=<ref> -- <path>`. Do not `git restore` a kept path
   in the primary checkout unless its local version is known to be unwanted.
 - `SKIPPED` (exit 3): the primary stays behind by rule, because it is not on
-  the remote default branch, holds local commits on it, or is in the middle
+  `origin`'s default branch, holds local commits on it, or is in the middle
   of a merge, cherry-pick, revert, rebase, bisect or `am`. Report the detail;
   do not reset, rebase, abort or switch it.
 - `FAILED` (exit 1): nothing changed. Report the detail as a separate
