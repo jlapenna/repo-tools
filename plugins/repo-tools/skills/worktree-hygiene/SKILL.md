@@ -30,10 +30,11 @@ directly in a primary/shared checkout.
 **Primary synchronization always happens.** A verified primary checkout on
 its base branch fast-forwards to the remote base whenever it is behind. Other
 sessions having that cwd do not block it, and neither do uncommitted edits
-found there: a primary checkout is never an editing surface, so those edits
-are set aside (tracked edits in a labelled stash, files in the way renamed in
-place) and the sync proceeds. Never extend this to feature worktrees, and
-leave alone every untracked file the incoming commits do not overwrite.
+found there: a primary checkout is never an editing surface. Edits the
+incoming commits do not touch stay exactly where they are. Only what Git
+reports as blocking the fast-forward is set aside (tracked edits in a
+labelled stash, files in the way renamed in place). Never extend this to
+feature worktrees.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -230,21 +231,7 @@ repository-specific deployment-source rules:
    progress, and `git ls-files --unmerged` prints nothing. Setting edits
    aside would discard that operation's state. In either case stop and
    report it; set nothing aside.
-4. If `git -C <primary-checkout> status --porcelain --untracked-files=no`
-   lists tracked changes, set them aside. Do not leave the checkout behind
-   because of them, and do not discard them:
-
-   ```bash
-   git -C <primary-checkout> stash push -m "primary-sync <UTC time>: tracked edits set aside before fast-forward"
-   ```
-
-   Before stashing, rename aside as in step 6 anything on disk that sits on
-   a changed tracked path without being a tracked edit. The stash restores
-   the tracked version over it, which deletes it or copies a private file
-   into Git's object store. There are three cases: a directory that replaced
-   a tracked file, a file that replaced a tracked directory, and a file kept
-   on disk at a path whose deletion is staged (`git rm --cached`).
-5. Fast-forward to the fetched upstream, regardless of whether other
+4. Fast-forward to the fetched upstream, regardless of whether other
    sessions currently have a cwd beneath the primary checkout. The flag makes
    Git refuse, instead of silently replacing, an ignored local file that an
    incoming commit now tracks:
@@ -253,19 +240,42 @@ repository-specific deployment-source rules:
    git -C <primary-checkout> merge --ff-only --no-overwrite-ignore '@{upstream}'
    ```
 
-6. If Git refuses because untracked files would be overwritten, rename
-   exactly the paths it names aside, in place, then repeat step 5:
+   Git carries uncommitted edits to files the incoming commits do not touch
+   through the fast-forward. Leave them where they are: do not stash, reset
+   or clean a primary checkout to make it tidy. They may be someone's live
+   work, such as an OpenDesign project open in the app.
+5. If Git refuses, it names the paths in the way. Set aside only what
+   stands in the way of those paths, then repeat step 4:
 
-   ```bash
-   mv -n -- <path> <path>.primary-sync-<UTC time>
-   ```
+   - **Local changes that would be overwritten** are tracked edits. First
+     rename aside, as in the next bullet, anything on disk that is not a
+     tracked edit but occupies a named path or one of its parent
+     directories, because the stash restores the tracked version over it: a
+     directory that replaced a tracked file, a file that replaced a tracked
+     directory (Git names the files that were inside it; the file to rename
+     is the one now standing at that parent path), and a file kept at a path
+     whose deletion is staged (`git rm --cached`). A stash only matches
+     paths in the index, so unstage a staged deletion with
+     `git --literal-pathspecs reset -q -- <path>`; the stash still records
+     the deletion. Then stash the named paths:
 
-   The same rename covers ignored files, and keeps a private file's mode and
-   contents out of Git's object store. Leave every other untracked or
-   ignored file in place. Never use a broad `git clean` here, and never
+     ```bash
+     git -C <primary-checkout> --literal-pathspecs stash push \
+       -m "primary-sync <UTC time>: tracked edits set aside before fast-forward" -- <named paths>
+     ```
+
+   - **Untracked files that would be overwritten** are renamed in place.
+     This also covers ignored files, and keeps a private file's mode and
+     contents out of Git's object store:
+
+     ```bash
+     mv -n -- <path> <path>.primary-sync-<UTC time>
+     ```
+
+   Never use a broad `git clean` here, a stash without those paths, or a
    stash with `--all` or `--include-untracked`.
-7. Verify the local base and its upstream resolve to the same commit.
-8. Report each stash entry you created and each path you renamed. Stash
+6. Verify the local base and its upstream resolve to the same commit.
+7. Report each stash entry you created and each path you renamed. Stash
    entries are shared by all of the repository's worktrees, so whoever made
    the tracked edits recovers them where they belong: `git stash list`, then
    `git stash apply <entry>` in a feature worktree. Renamed files stay beside
