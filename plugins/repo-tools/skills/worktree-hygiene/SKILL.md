@@ -256,8 +256,8 @@ repository-specific deployment-source rules:
      is the one now standing at that parent path), and a file kept at a path
      whose deletion is staged (`git rm --cached`). A stash only matches
      paths in the index, so unstage a staged deletion with
-     `git reset -q -- <path>`; the stash still records the deletion. Then
-     stash the named paths:
+     `git --literal-pathspecs reset -q -- <path>`; the stash still records
+     the deletion. Then stash the named paths:
 
      ```bash
      git -C <primary-checkout> --literal-pathspecs stash push \
