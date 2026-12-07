@@ -165,8 +165,25 @@ sync "$primary"
 [[ $(tail -n 2 "$primary/file.txt" | tr '\n' '|') == 'draft A|saved during checkout|' ]] ||
   fail "a save made during the checkout was lost: $(tail -n 3 "$primary/file.txt")"
 cmp -s "$primary/a-slow.txt" "$publisher/a-slow.txt" || fail 'the other incoming file was not checked out'
-rm "$primary/.git/info/attributes"
 take_update file.txt
+
+# The same save landing on a file that had no local changes, which Git
+# itself replaces: the file Git replaced is kept, with the save, and
+# reported.
+printf 'more\n' >>"$publisher/a-slow.txt"
+advance_remote save-to-clean-file
+: >"$test_root/save-during-checkout"
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "save to a clean file left the primary behind: $status $output"
+[[ ! -e $test_root/save-during-checkout ]] || fail 'smudge fixture did not fire'
+cmp -s "$primary/file.txt" "$publisher/file.txt" || fail 'the clean file was not updated'
+grep -q "^  moved file.txt -> $primary/.git/primary-sync/.*/unchanged/file.txt (saved to while Git was replacing the file)" <<<"$output" ||
+  fail "a save to a file Git replaced was not reported: $output"
+aside=$(find "$primary/.git/primary-sync" -type f)
+[[ $(wc -l <<<"$aside") -eq 1 && $(tail -n 1 "$aside") == 'saved during checkout' ]] ||
+  fail 'a save to a file Git replaced was lost'
+rm -rf "$primary/.git/primary-sync"
+rm "$primary/.git/info/attributes"
 
 # Edits to files the incoming commit does not touch stay exactly where they
 # are, staged or not, and are not even mentioned.
@@ -295,6 +312,7 @@ git -C "$primary" cat-file --batch-all-objects --batch-check='%(objectname)' |
 # Put the fixture back to a clean checkout.
 git -C "$primary" update-ref -d "$ref"
 git -C "$primary" update-index --no-skip-worktree local.env uncached.cfg
+git -C "$primary" update-index --no-assume-unchanged local.env uncached.cfg
 rm -rf "$primary/swapped" "$primary/was-dir" "$primary/local.env" "$primary/uncached.cfg"
 git -C "$primary" restore --staged --worktree .
 rm "$primary/kept.env" "$primary/configd.json"
@@ -451,7 +469,13 @@ printf 'secret2\n' >"$primary/private/config.local" && chmod 600 "$primary/priva
 printf 'template\n' >"$publisher/private/config.local"
 git -C "$publisher" add -f private/config.local
 publish track-template
+# A hook that stages everything as soon as the merge is done must not find
+# the private file either: it is hidden before the merge, not after.
+printf '#!/bin/sh\ngit add -A\n' >"$primary/.git/hooks/post-merge"
+chmod +x "$primary/.git/hooks/post-merge"
 sync "$primary"
+rm "$primary/.git/hooks/post-merge"
+git -C "$primary" diff --cached --quiet || fail "a post-merge hook staged a private file: $(git -C "$primary" diff --cached --name-only)"
 [[ $status -eq 0 ]] && at_upstream || fail "private file under an un-ignore rule left the primary behind: $status $output"
 [[ $(cat "$primary/private/config.local") == secret2 && $(stat -c %a "$primary/private/config.local") == 600 ]] ||
   fail 'private file was changed'
@@ -470,7 +494,60 @@ sync "$primary"
 [[ $(cat "$primary/private/config.local") == secret2 && -z $(git -C "$primary" add -A --dry-run) ]] ||
   fail 'private file was changed or exposed by a later update'
 git -C "$primary" update-index --no-skip-worktree private/config.local
+git -C "$primary" update-index --no-assume-unchanged private/config.local
 take_update private/config.local
+
+# In a sparse checkout Git clears skip-worktree from a file that is present,
+# so the private file is hidden by assume-unchanged as well and "git add -A"
+# still leaves it alone.
+sparse=$test_root/sparse
+git clone "$remote" "$sparse" >/dev/null 2>&1
+git -C "$sparse" sparse-checkout init --cone >/dev/null 2>&1
+git -C "$sparse" sparse-checkout set private >/dev/null 2>&1
+printf 'private/extra.local\n' >>"$sparse/.git/info/exclude"
+printf 'secret3\n' >"$sparse/private/extra.local"
+printf 'template\n' >"$publisher/private/extra.local"
+git -C "$publisher" add -f private/extra.local
+publish track-extra
+sync "$sparse"
+[[ $status -eq 0 && $(git -C "$sparse" rev-parse HEAD) == $(git -C "$publisher" rev-parse HEAD) ]] ||
+  fail "sparse checkout was left behind: $status $output"
+[[ $(cat "$sparse/private/extra.local") == secret3 ]] || fail 'private file in a sparse checkout was changed'
+[[ -z $(git -C "$sparse" add -A --dry-run) && -z $(git -C "$sparse" status --porcelain=v1) ]] ||
+  fail "a private file in a sparse checkout is visible to git add: $(git -C "$sparse" status --short)"
+git -C "$sparse" add -A
+git -C "$sparse" diff --cached --quiet || fail 'git add -A staged a private file in a sparse checkout'
+rm -rf "$sparse"
+sync "$primary"
+
+# Git can fail half-way through its checkout: here a required filter fails
+# on the second of two incoming files, after Git replaced the first. HEAD
+# has not moved, so the files Git touched are put back and the checkout is
+# as it was, with nothing missing.
+printf 'tracked\n' >"$publisher/z-fail.txt"
+publish filter-target
+sync "$primary"
+git -C "$primary" config filter.bad.smudge false
+git -C "$primary" config filter.bad.clean cat
+git -C "$primary" config filter.bad.required true
+printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
+printf 'v3\n' >>"$publisher/a-slow.txt"
+printf 'v3\n' >>"$publisher/z-fail.txt"
+publish filter-fails
+partial_head=$(git -C "$primary" rev-parse HEAD)
+before=$(snapshot)
+contents_before=$(cd "$primary" && sha1sum a-slow.txt z-fail.txt)
+sync "$primary"
+[[ $status -eq 1 ]] && grep -q '^FAILED	.*fast-forward failed: ' <<<"$output" || fail "a failing filter was not reported: $status $output"
+[[ $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail 'HEAD moved although the checkout failed'
+[[ $(cd "$primary" && sha1sum a-slow.txt z-fail.txt 2>&1) == "$contents_before" ]] ||
+  fail "a failed checkout left files replaced or missing: $(git -C "$primary" status --short)"
+[[ $(snapshot) == "$before" ]] || fail 'a failed checkout did not put the same files back'
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside || fail "a failed checkout left the primary dirty: $(git -C "$primary" status --short)"
+rm "$primary/.git/info/attributes"
+git -C "$primary" config --remove-section filter.bad
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "sync did not recover once the filter was fixed: $status $output"
 
 # A path whose name holds a newline cannot forge a result line.
 forged=$'forged\nUPDATED\telsewhere\tok'

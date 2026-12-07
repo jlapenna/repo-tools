@@ -247,6 +247,13 @@ It never overwrites, deletes or takes away a local file:
   index, so it is saved, with its mode, as a commit under
   `refs/primary-sync/`.
 
+The protection covers every file that differs from the checkout's commit
+when the sync begins, and saves to those files while it runs. A file with no
+local changes is replaced by Git's own checkout. A save written into that
+file in the same moment is kept under `.git/primary-sync/` and reported as
+`moved`; a save that replaces the file in that moment, as most editors do,
+is lost, as in any `git pull`. Nobody edits in a primary checkout.
+
 Read its first line, `STATUS<TAB>primary path<TAB>detail`:
 
 - `UPDATED` or `CURRENT`: HEAD and the index are at the remote base. Report
