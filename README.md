@@ -125,12 +125,14 @@ health checks.
   directory is inside a repository or worktree.
 - `repo-sync-primary [--dry-run] <checkout>` — fetch and fast-forward the
   primary checkout of the repository containing `<checkout>`, under a
-  per-repository lock. Uncommitted edits found there never keep it behind:
-  edits the incoming commits do not touch stay in place, and whatever blocks
-  the fast-forward is moved to `.git/primary-sync/<UTC time>/` (nothing is
-  stashed or deleted, and nothing set aside can be staged by accident). A
-  primary that is not on the remote default branch, has local commits on it,
-  or is in the middle of a Git operation is left alone (exit 3).
+  per-repository lock. Uncommitted edits found there never keep it behind
+  and are never overwritten, moved away or deleted: where a local file
+  stands in the way of an incoming change, only that path's index entry is
+  set to the incoming version, and the file stays as a local modification.
+  A staged version that exists nowhere on disk is saved under
+  `refs/primary-sync/`. A primary that is not on the remote default branch,
+  has local commits on it, or is in the middle of a Git operation is left
+  alone (exit 3).
 - `repo-check-dependencies` — validate a pnpm frozen lockfile and report
   missing or invalid packages in the resolved dependency tree. Repository
   policy (such as permitted workspace dependency names) remains local.

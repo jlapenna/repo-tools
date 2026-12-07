@@ -31,10 +31,9 @@ directly in a primary/shared checkout.
 its base branch fast-forwards to the remote base whenever it is behind. Other
 sessions having that cwd do not block it, and neither do uncommitted edits
 found there: a primary checkout is never an editing surface. Run
-`repo-sync-primary` for it (see "Syncing the primary checkout" below): edits
-the incoming commits do not touch stay exactly where they are, and only what
-blocks the fast-forward is moved aside, under `.git/primary-sync/`. Never
-extend this to feature worktrees.
+`repo-sync-primary` for it (see "Syncing the primary checkout" below). It
+moves HEAD, the index and every file nobody touched, and leaves each local
+file exactly where it is. Never extend this to feature worktrees.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
@@ -230,36 +229,38 @@ hand-run versions lost files in the states its test now covers.
 `repo-sync-primary --dry-run <primary-checkout>` prints the plan without
 contacting the remote or changing anything.
 
-What it does with uncommitted work in the primary:
+It never overwrites, deletes or takes away a local file:
 
 - **Edits unrelated to the incoming commits stay exactly where they are**,
-  staged or not. They may be someone's live work, such as an OpenDesign
-  project open in the app. Untracked and ignored files the update does not
-  overwrite stay too.
-- **Whatever blocks the fast-forward is moved** to
-  `.git/primary-sync/<UTC time>/files/<path>`, and the incoming version is
-  checked out: an edited tracked file an incoming commit also changes, an
-  untracked or ignored file an incoming commit adds, and a file or directory
-  standing where the update needs a different one. Nothing is stashed, reset
-  away or deleted. Inside the Git directory a private file keeps its mode,
-  stays out of the object store, and cannot be picked up by `git add`.
+  staged or not, and are not mentioned. They may be someone's live work,
+  such as an OpenDesign project open in the app.
+- **A local file or directory that stands where an incoming commit changes
+  or adds a path also stays as it is.** The command sets only that path's
+  index entry to the incoming version, so Git writes nothing there and a
+  save made at any moment survives. The incoming version of that one path
+  is therefore not checked out: `git status` shows the local version as a
+  modification against the new HEAD, and `git diff` shows how it differs. A
+  file that was ignored before stays hidden from `git status` and `git add`.
+- **A file with local changes that an incoming commit deletes** stays,
+  untracked.
 - **A staged version that differs from the file on disk** exists only in the
-  index, so it is written to `.git/primary-sync/<UTC time>/staged/<path>`.
+  index, so it is saved, with its mode, as a commit under
+  `refs/primary-sync/`.
 
 Read its first line, `STATUS<TAB>primary path<TAB>detail`:
 
-- `UPDATED` or `CURRENT`: the sync is done. Report every indented `moved`,
-  `kept` and `restored` line it printed, with the full destination, so
-  whoever made those edits can find them. To continue that work, copy the
-  file from there into a feature worktree; never back over the primary
-  checkout's file. Delete the `primary-sync/<UTC time>` directory once its
-  contents are recovered or known to be unwanted.
+- `UPDATED` or `CURRENT`: HEAD and the index are at the remote base. Report
+  every indented `kept`, `saved` and `moved` line it printed: each `kept`
+  path still holds a local version in place of the update's. Recover a
+  saved staged version in a feature worktree with
+  `git restore --source=<ref> -- <path>`. Do not `git restore` a kept path
+  in the primary checkout unless its local version is known to be unwanted.
 - `SKIPPED` (exit 3): the primary stays behind by rule, because it is not on
   the remote default branch, holds local commits on it, or is in the middle
   of a merge, cherry-pick, revert, rebase, bisect or `am`. Report the detail;
   do not reset, rebase, abort or switch it.
-- `FAILED` (exit 1): report the detail as a separate synchronization
-  failure, with any paths it had already moved.
+- `FAILED` (exit 1): nothing changed. Report the detail as a separate
+  synchronization failure.
 
 Never present merged work as fully cleaned up without either completing this
 sync or disclosing why the primary remains behind.

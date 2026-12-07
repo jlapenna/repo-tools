@@ -2,21 +2,22 @@
 # Fast-forward a repository's primary checkout to its remote default branch.
 #
 # A primary checkout is never an editing surface, so uncommitted edits found
-# there do not keep it behind. Edits the incoming commits do not touch stay
-# where they are. Only what blocks the fast-forward is set aside, by moving
-# it into the repository's Git directory: a rename is atomic, keeps a private
-# file's mode and contents out of Git's object store, cannot lose a save that
-# lands mid-sync, and leaves nothing in the work tree for "git add" to find.
+# there do not keep it behind. Nor does the sync take them away: local files
+# stay where they are. Where a local file stands in the way of an incoming
+# change, only the index entry for that path is set to the incoming version,
+# so Git has nothing to write there and cannot overwrite a save made at any
+# moment. The file then shows as a local modification against the new HEAD,
+# as it did against the old one.
 #
-# One writer at a time: the whole decision, set-aside and fast-forward run
-# under a lock in the repository's common Git directory, so two sessions
-# cannot act on the same refusal.
+# One writer at a time: the whole decision and fast-forward run under a lock
+# in the repository's common Git directory, so two sessions cannot act on
+# the same refusal.
 set -uo pipefail
 
 readonly program=repo-sync-primary
 dry_run=0
 lock_wait=120
-target=
+target_checkout=
 
 usage() {
   cat <<EOF
@@ -24,25 +25,36 @@ Usage: $program [--dry-run] [--lock-wait SECONDS] <checkout>
 
 Fetch and fast-forward the primary checkout of the repository that contains
 <checkout>. Prints one result line, "STATUS<TAB>primary path<TAB>detail",
-followed by indented lines naming anything it set aside.
+followed by indented lines naming every local path it had to work around.
 
-  UPDATED  fast-forwarded (exit 0)
-  CURRENT  already at the remote default branch (exit 0)
+  UPDATED  HEAD and the index are at the remote default branch (exit 0)
+  CURRENT  already there (exit 0)
   PLANNED  what --dry-run would do; no network, nothing changed (exit 0)
   SKIPPED  left as it is, by rule: not on the remote default branch, local
            commits on it, or a Git operation unfinished (exit 3)
-  FAILED   could not fetch, lock, set aside or fast-forward (exit 1)
+  FAILED   could not fetch, lock or fast-forward; nothing changed (exit 1)
 
-Uncommitted edits to files the incoming commits do not touch stay where they
-are. Whatever blocks the fast-forward is moved, never discarded, to
-".git/primary-sync/<UTC time>/files/<path>": a tracked file with local edits
-that an incoming commit changes, an untracked or ignored file an incoming
-commit would overwrite, and a file or directory standing where the update
-needs a different one. The incoming version is then checked out. A staged
-version that differs from the file on disk is written to
-".git/primary-sync/<UTC time>/staged/<path>". Nothing is stashed, and nothing
-set aside can be picked up by "git add". Copy what you need from there into
-a feature worktree, then delete the directory.
+Local files are never overwritten, and they stay where they are:
+
+  kept     A local file or directory stands where an incoming commit changes
+           or adds a path. It stays as it is, and the incoming version of
+           that path is not checked out. "git status" shows the difference;
+           "git diff" compares your version with the new HEAD. A file that
+           was ignored before stays hidden from "git status" and "git add"
+           (its index entry is marked skip-worktree).
+  kept, now untracked
+           An incoming commit deletes a file that has local changes. The
+           file stays, untracked.
+  saved    A staged version that differed from the file on disk existed only
+           in the index. It is kept in the named ref with its mode; restore
+           it in a feature worktree with
+           "git restore --source=<ref> -- <path>".
+  moved    Only when a kept file could not go back to its place because
+           something new took it while the sync ran: it is under
+           .git/primary-sync/ instead.
+
+To take the incoming version of a kept path, run "git restore <path>" in a
+checkout where the local version is no longer needed.
 
 Options:
   --dry-run            Report the plan without contacting the remote.
@@ -77,17 +89,17 @@ while (($#)); do
       die "unknown argument: $1"
       ;;
     *)
-      [[ -z $target ]] || die 'exactly one checkout is required'
-      target=$1
+      [[ -z $target_checkout ]] || die 'exactly one checkout is required'
+      target_checkout=$1
       shift
       ;;
   esac
 done
-[[ -n $target ]] || die 'a checkout is required'
+[[ -n $target_checkout ]] || die 'a checkout is required'
 command -v git >/dev/null 2>&1 || die 'git is required'
 command -v flock >/dev/null 2>&1 || die 'flock is required'
-git -C "$target" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
-  die "not inside a Git work tree: $target"
+git -C "$target_checkout" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
+  die "not inside a Git work tree: $target_checkout"
 
 primary=
 while IFS= read -r -d '' field; do
@@ -95,8 +107,8 @@ while IFS= read -r -d '' field; do
     primary=${field#worktree }
     break
   fi
-done < <(git -C "$target" worktree list --porcelain -z 2>/dev/null)
-[[ -n $primary && -d $primary ]] || die "cannot find the primary checkout of: $target"
+done < <(git -C "$target_checkout" worktree list --porcelain -z 2>/dev/null)
+[[ -n $primary && -d $primary ]] || die "cannot find the primary checkout of: $target_checkout"
 primary=$(realpath -e -- "$primary")
 
 details=()
@@ -118,8 +130,10 @@ finish() {
   esac
 }
 
+# Git runs without the sync lock's descriptor, so a background process a hook
+# starts cannot keep the lock after this command exits.
 g() {
-  git -C "$primary" "$@"
+  git -C "$primary" "$@" 9>&-
 }
 
 git_dir=$(g rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
@@ -128,6 +142,7 @@ if [[ -z $git_dir || -z $common_dir || $(realpath -m -- "$git_dir") != $(realpat
   finish SKIPPED 'not a primary checkout'
 fi
 [[ $(g rev-parse --is-bare-repository 2>/dev/null) == false ]] || finish SKIPPED 'bare repository'
+git_dir=$(realpath -m -- "$git_dir")
 
 if ((!dry_run)); then
   exec 9>"$common_dir/primary-sync.lock" || finish FAILED 'cannot open the sync lock'
@@ -188,7 +203,7 @@ fi
 ((behind > 0)) || finish CURRENT "$branch"
 
 # An unfinished merge, cherry-pick, revert, rebase, bisect or am keeps state
-# that setting edits aside would discard. Leave such a checkout alone. A
+# that changing the index would disturb. Leave such a checkout alone. A
 # multi-commit cherry-pick or revert stopped with --no-commit leaves only the
 # sequencer directory.
 for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do
@@ -202,38 +217,26 @@ done
 # Paths come from Git objects, and a fetched tree is not verified. A path
 # with an empty, ".", ".." or ".git" component would reach outside the work
 # tree or into the Git directory when used as a file name. Git refuses to
-# check such a path out; this command refuses to touch it.
+# check such a path out; this command refuses the whole update.
 unsafe_path() {
   local lower=${1,,}
 
   [[ -z $1 || $1 == /* || /$1/ == *//* || /$1/ == */./* || /$1/ == */../* || /$lower/ == */.git/* ]]
 }
 
-# The paths the incoming commits change, and every directory above them.
-declare -A incoming=()
-declare -A incoming_dirs=()
-while IFS= read -r -d '' path; do
+# What the incoming commits change: for each path, its "mode object" entry
+# in HEAD and in the target commit (unset where the path does not exist).
+incoming_paths=()
+declare -A head_entry=()
+declare -A target_entry=()
+while IFS= read -r -d '' meta && IFS= read -r -d '' path; do
   unsafe_path "$path" && finish FAILED "the update holds a path Git will not check out: $path"
-  incoming[$path]=1
-  while [[ $path == */* ]]; do
-    path=${path%/*}
-    incoming_dirs[$path]=1
-  done
-done < <(g diff --name-only -z --no-renames "$base" "$target" 2>/dev/null)
-
-# A local path is related to the update when an incoming commit changes it,
-# changes something beneath it, or changes one of the directories above it
-# (a file arriving where a local directory stands, or the reverse).
-related() {
-  local path=$1
-
-  [[ -n ${incoming[$path]+present} || -n ${incoming_dirs[$path]+present} ]] && return 0
-  while [[ $path == */* ]]; do
-    path=${path%/*}
-    [[ -n ${incoming[$path]+present} ]] && return 0
-  done
-  return 1
-}
+  read -r old_mode new_mode old_object new_object _ <<<"${meta#:}"
+  incoming_paths+=("$path")
+  [[ $old_mode == 000000 ]] || head_entry[$path]="$old_mode $old_object"
+  [[ $new_mode == 000000 ]] || target_entry[$path]="$new_mode $new_object"
+done < <(g diff --raw -z --no-renames --no-abbrev "$base" "$target" 2>/dev/null)
+no_object=${base//?/0}
 
 # Print the outermost ancestor of a path that exists in the checkout as
 # something other than a directory: a file or symlink standing where one of
@@ -251,125 +254,230 @@ non_directory_ancestor() {
   printf '%s' "$found"
 }
 
-in_the_way=()
-blocking=()
-restored=()
-staged_only=()
-declare -A in_the_way_seen=()
-mark_in_the_way() {
-  unsafe_path "$1" && finish FAILED "refusing to move an unsafe path: $1"
-  [[ -n ${in_the_way_seen[$1]+present} ]] && return
-  in_the_way_seen[$1]=1
-  in_the_way+=("$1")
+# Something exists at exactly this path: every directory above it is a real
+# directory, not a symlink that could lead out of the work tree.
+on_disk() {
+  [[ (-e $primary/$1 || -L $primary/$1) && -z $(non_directory_ancestor "$1") ]]
 }
 
-# A path moves with its directory when one of the directories above it is
-# set aside too.
-moves_with_ancestor() {
-  local ancestor=$1
-
-  while [[ $ancestor == */* ]]; do
-    ancestor=${ancestor%/*}
-    [[ -n ${in_the_way_seen[$ancestor]+present} ]] && return 0
-  done
+# A directory holds local work when it has an untracked or ignored file, or
+# a tracked file with staged or unstaged changes.
+directory_has_local_work() {
+  [[ -n $(GIT_LITERAL_PATHSPECS=1 g ls-files --others -- "$1/" 2>/dev/null | head -n 1) ]] && return 0
+  GIT_LITERAL_PATHSPECS=1 g diff --quiet --no-ext-diff --ignore-submodules=all "$base" -- "$1/" 2>/dev/null || return 0
+  GIT_LITERAL_PATHSPECS=1 g diff --cached --quiet --no-ext-diff --ignore-submodules=all "$base" -- "$1/" 2>/dev/null || return 0
   return 1
 }
 
-# Git carries edits to paths unrelated to the update through the
-# fast-forward, and they stay where they are. What is in the way:
-#   - a related tracked path with local changes, whatever now sits there: an
-#     edited file, a directory that replaced the file, a file kept where a
-#     deletion is staged, a newly staged file;
-#   - a file standing where one of such a path's directories was;
-#   - an untracked or ignored path where an incoming commit adds one, and a
-#     directory the update turns into a file while it holds untracked files.
-# A related path can also hold staged content that differs from the file on
-# disk. That version exists only in the index, so it is written out before
-# the index entry is reset.
-find_what_blocks() {
-  local path blocked
-  local -A changed_on_disk=()
+index_file=$(g rev-parse --path-format=absolute --git-path index 2>/dev/null || true)
+[[ -n $index_file && -f $index_file ]] || finish FAILED 'could not find the index'
 
-  in_the_way=()
-  in_the_way_seen=()
-  blocking=()
-  restored=()
-  staged_only=()
-  while IFS= read -r -d '' path; do
-    related "$path" || continue
-    changed_on_disk[$path]=1
-    blocking+=("$path")
-    blocked=$(non_directory_ancestor "$path")
-    if [[ -n $blocked ]]; then
-      mark_in_the_way "$blocked"
-    elif [[ -e $primary/$path || -L $primary/$path ]]; then
-      mark_in_the_way "$path"
-    else
-      restored+=("$path")
-    fi
-  done < <(g diff --name-only -z --no-renames --ignore-submodules=all HEAD 2>/dev/null)
-  # A staged change whose file on disk matches HEAD, or is gone, shows up
-  # only when the index is compared.
-  while IFS= read -r -d '' path; do
-    related "$path" || continue
-    [[ -n ${changed_on_disk[$path]+present} ]] || blocking+=("$path")
-    if g rev-parse --quiet --verify ":0:$path" >/dev/null 2>&1 &&
-      ! GIT_LITERAL_PATHSPECS=1 g diff --quiet --no-ext-diff -- "$path" 2>/dev/null; then
-      staged_only+=("$path")
-    fi
-  done < <(g diff --cached --name-only -z --no-renames --ignore-submodules=all HEAD 2>/dev/null)
-  while IFS= read -r -d '' path; do
-    blocked=$(non_directory_ancestor "$path")
-    if [[ -n $blocked ]]; then
-      # A tracked file the update itself turns into a directory is Git's job.
-      [[ $(g cat-file -t "$base:$blocked" 2>/dev/null) == blob ]] || mark_in_the_way "$blocked"
-    elif [[ -e $primary/$path || -L $primary/$path ]]; then
-      # So is a tracked directory the update turns into a file, unless it
-      # holds untracked or ignored files: Git will not remove those, and the
-      # whole directory is set aside with them.
-      if ! g cat-file -e "$base:$path" 2>/dev/null; then
-        mark_in_the_way "$path"
-      elif [[ -d $primary/$path && ! -L $primary/$path &&
-        -n $(GIT_LITERAL_PATHSPECS=1 g ls-files --others -- "$path/" 2>/dev/null | head -n 1) ]]; then
-        mark_in_the_way "$path"
-      fi
-    fi
-  done < <(g diff --name-only -z --no-renames --diff-filter=A "$base" "$target" 2>/dev/null)
+# Load "mode object" for every stage-0 entry of an index file into the named
+# associative array, and note skip-worktree entries.
+read_index() {
+  local -n entries=$1
+  local file=$2
+  local line meta tag mode object stage
+
+  entries=()
+  while IFS= read -r -d '' line; do
+    meta=${line%%$'\t'*}
+    read -r tag mode object stage <<<"$meta"
+    [[ $stage == 0 ]] || continue
+    entries[${line#*$'\t'}]="$mode $object"
+    [[ $1 != index_entry || $tag != S ]] || hidden[${line#*$'\t'}]=1
+  done < <(GIT_INDEX_FILE=$file g ls-files -t --stage -z 2>/dev/null)
 }
 
-find_what_blocks
+declare -A index_entry=()   # the index as it is
+declare -A planned_entry=() # the index once the plan is applied
+declare -A hidden=()        # skip-worktree entries
+declare -A dirty_index=()   # work tree differs from the index
+declare -A dirty_head=()    # work tree differs from HEAD
+declare -A staged=()        # index differs from HEAD
+plan=()                     # index records to write: "mode object<TAB>path"
+changed=()                  # paths whose index entry the plan changes
+kept=()                     # local paths that stay in place of the update
+hide=()                     # kept paths that were ignored before
+saved_staged=()             # staged versions that exist nowhere on disk
+vacate=()                   # paths that must be absent while Git merges
+declare -A kept_seen=()
+declare -A stale=()         # vacated paths identical to HEAD: not put back
+
+keep() {
+  [[ -n ${kept_seen[$1]+present} ]] && return
+  kept_seen[$1]=1
+  kept+=("$1")
+}
+
+# Git's fast-forward is a two-way merge of the index from HEAD to the target.
+# For each path it either leaves the index entry alone (it already equals
+# the target's), or needs entry, HEAD and work tree to agree before it writes
+# the target's version. Wherever they do not agree, this sets the index entry
+# to the target's version in advance. Git then keeps that entry and never
+# touches the path in the work tree, whatever is there and whenever it is
+# saved. A path the target deletes cannot be kept that way: Git requires it
+# to be gone, so whatever is there is moved out for the merge and put back.
+analyze() {
+  local path head_now target_now index_now ancestor conflict
+
+  hidden=()
+  read_index index_entry "$index_file"
+  dirty_index=()
+  dirty_head=()
+  staged=()
+  while IFS= read -r -d '' path; do
+    dirty_index[$path]=1
+  done < <(g diff --name-only -z --no-renames --no-ext-diff --ignore-submodules=all 2>/dev/null)
+  while IFS= read -r -d '' path; do
+    dirty_head[$path]=1
+  done < <(g diff --name-only -z --no-renames --no-ext-diff --ignore-submodules=all "$base" 2>/dev/null)
+  while IFS= read -r -d '' path; do
+    staged[$path]=1
+  done < <(g diff --cached --name-only -z --no-renames --no-ext-diff --ignore-submodules=all "$base" 2>/dev/null)
+
+  plan=()
+  kept=()
+  kept_seen=()
+  hide=()
+  for path in "${incoming_paths[@]}"; do
+    head_now=${head_entry[$path]-}
+    target_now=${target_entry[$path]-}
+    index_now=${index_entry[$path]-}
+    [[ $index_now == "$target_now" ]] && continue
+    ancestor=$(non_directory_ancestor "$path")
+    conflict=0
+    if [[ $index_now != "$head_now" ]]; then
+      # A staged change. If the file on disk still matches HEAD, the staged
+      # version is the only local change: reset the entry, and Git updates
+      # the file as usual.
+      if [[ -n $head_now && -z ${dirty_head[$path]+present} ]] && on_disk "$path"; then
+        plan+=("$head_now"$'\t'"$path")
+        continue
+      fi
+      conflict=1
+    elif [[ -n $target_now && -n $head_now ]]; then
+      # Changed by the update. A file deleted locally is simply restored,
+      # unless something stands where one of its directories was.
+      if on_disk "$path"; then
+        [[ -n ${dirty_index[$path]+present} || -n ${hidden[$path]+present} ]] && conflict=1
+      elif [[ -n $ancestor ]]; then
+        conflict=1
+      fi
+    elif [[ -n $target_now ]]; then
+      # Added by the update. A directory that holds only clean tracked files
+      # the update removes, or a clean tracked file where the update needs a
+      # directory, is Git's to replace.
+      if on_disk "$path"; then
+        if [[ -d $primary/$path && ! -L $primary/$path ]]; then
+          directory_has_local_work "$path" && conflict=1
+        else
+          conflict=1
+        fi
+      elif [[ -n $ancestor ]]; then
+        if [[ -z ${head_entry[$ancestor]-} || -n ${target_entry[$ancestor]-} ||
+          ${index_entry[$ancestor]-} != "${head_entry[$ancestor]}" || -n ${dirty_index[$ancestor]+present} ]]; then
+          conflict=1
+        fi
+      fi
+    else
+      # Deleted by the update.
+      if on_disk "$path" && [[ -n ${dirty_index[$path]+present} || -n ${hidden[$path]+present} ]]; then
+        conflict=1
+      fi
+    fi
+    ((conflict)) || continue
+    if [[ -n $target_now ]]; then
+      plan+=("$target_now"$'\t'"$path")
+      if on_disk "$path"; then
+        keep "$path"
+        # A file Git ignored must not become one "git add" picks up.
+        if [[ -z $index_now ]] && g check-ignore -q -- "./$path" 2>/dev/null; then
+          hide+=("$path")
+        elif [[ -n ${hidden[$path]+present} ]]; then
+          hide+=("$path")
+        fi
+      elif [[ -n $ancestor ]]; then
+        keep "$ancestor"
+      fi
+    elif [[ -n $index_now ]]; then
+      plan+=("0 $no_object"$'\t'"$path")
+    fi
+  done
+
+  # Apply the plan to a copy of the index to learn exactly what it changes.
+  changed=()
+  saved_staged=()
+  planned_entry=()
+  if ((${#plan[@]})); then
+    local copy
+    copy=$(mktemp "$common_dir/primary-sync-index.XXXXXX") || finish FAILED 'could not copy the index'
+    if ! cp -- "$index_file" "$copy" ||
+      ! printf '%s\0' "${plan[@]}" |
+        GIT_INDEX_FILE=$copy g update-index --add --replace -z --index-info >/dev/null 2>&1; then
+      rm -f -- "$copy" "$copy.lock"
+      finish FAILED 'could not plan the index update'
+    fi
+    read_index planned_entry "$copy"
+    rm -f -- "$copy" "$copy.lock"
+    for path in "${!index_entry[@]}"; do
+      [[ ${planned_entry[$path]-} == "${index_entry[$path]}" ]] && continue
+      changed+=("$path")
+      # A staged version that is not the file on disk exists only here.
+      if [[ -n ${staged[$path]+present} ]] && { [[ -n ${dirty_index[$path]+present} ]] || ! on_disk "$path"; }; then
+        saved_staged+=("$path")
+      fi
+    done
+    for path in "${!planned_entry[@]}"; do
+      [[ -n ${index_entry[$path]+present} ]] || changed+=("$path")
+    done
+  else
+    for path in "${!index_entry[@]}"; do
+      planned_entry[$path]=${index_entry[$path]}
+    done
+  fi
+
+  # A path the update deletes that will have no index entry must be absent
+  # when Git merges.
+  vacate=()
+  stale=()
+  for path in "${incoming_paths[@]}"; do
+    [[ -z ${target_entry[$path]-} && -z ${planned_entry[$path]-} ]] || continue
+    on_disk "$path" || continue
+    vacate+=("$path")
+    if [[ ${index_entry[$path]-} == "${head_entry[$path]-}" && -z ${dirty_index[$path]+present} && -z ${hidden[$path]+present} ]]; then
+      stale[$path]=1
+    fi
+  done
+}
+
+analyze
 if ((dry_run)); then
-  planned=0
-  for path in "${in_the_way[@]}"; do
-    moves_with_ancestor "$path" && continue
-    planned=$((planned + 1))
-    details+=("would move $path")
+  for path in "${kept[@]}"; do
+    details+=("would keep $path (local version stays; the update's version is not checked out)")
   done
-  for path in "${staged_only[@]}"; do
-    details+=("would keep the staged version of $path")
+  for path in "${vacate[@]}"; do
+    [[ -n ${stale[$path]+present} ]] || details+=("would keep $path (deleted by the update; it stays, untracked)")
   done
-  for path in "${restored[@]}"; do
-    details+=("would restore $path (deleted locally, changed by the update)")
+  for path in "${saved_staged[@]}"; do
+    details+=("would save the staged version of $path in a ref")
   done
   detail="fast-forward $branch by $behind commit(s)"
-  ((planned)) && detail+="; move $planned path(s) aside"
+  ((${#kept[@]})) && detail+="; keep ${#kept[@]} local path(s) in place"
   finish PLANNED "$detail"
 fi
 
-# Each pass moves what blocks into its own directory under the Git
-# directory, resets the index entries of the blocking paths so they match
-# HEAD again, and tries the fast-forward. A save that lands on a blocking
-# path after it was moved makes Git refuse; the next pass moves that save
-# aside too.
 stamp=$(date -u +%Y%m%dT%H%M%SZ)
 aside_parent=$common_dir/primary-sync
 aside_root=
-moved=0
-note=
-declare -A reported_restore=()
+saved_ref=
+leftovers=()
+vacated_paths=()
+vacated_asides=()
+merge_error=
 
 # The set-aside tree is owner-only from the top, so a file that sat in a
-# private directory is not readable by others in its new place.
+# private directory is not readable by others while it is there.
 new_aside_root() {
   local serial=1
 
@@ -382,68 +490,195 @@ new_aside_root() {
   done
 }
 
-stop_if_changed() {
-  unchanged || finish FAILED "the checkout changed branch or commit during the sync$note"
+# Keep staged versions that exist nowhere else as a commit under
+# refs/primary-sync/, with their modes and types.
+save_staged() {
+  local scratch tree commit path serial=1
+
+  scratch=$(mktemp -u "$common_dir/primary-sync-index.XXXXXX") || return 1
+  for path in "${saved_staged[@]}"; do
+    printf '%s\t%s\0' "${index_entry[$path]}" "$path"
+  done | GIT_INDEX_FILE=$scratch g update-index --add -z --index-info >/dev/null 2>&1 &&
+    tree=$(GIT_INDEX_FILE=$scratch g write-tree 2>/dev/null)
+  rm -f -- "$scratch" "$scratch.lock"
+  [[ -n ${tree-} ]] || return 1
+  commit=$(GIT_AUTHOR_NAME=$program GIT_AUTHOR_EMAIL=$program@localhost \
+    GIT_COMMITTER_NAME=$program GIT_COMMITTER_EMAIL=$program@localhost \
+    g commit-tree "$tree" -p "$base" -m "primary-sync $stamp: staged versions replaced by a fast-forward" 2>/dev/null) || return 1
+  saved_ref=refs/primary-sync/$stamp
+  until g update-ref "$saved_ref" "$commit" '' 2>/dev/null; do
+    serial=$((serial + 1))
+    ((serial <= 1000)) || return 1
+    saved_ref=refs/primary-sync/$stamp-$serial
+  done
 }
 
-for attempt in 1 2 3 4 5; do
-  stop_if_changed
-  if ((${#in_the_way[@]} || ${#staged_only[@]})); then
-    new_aside_root || finish FAILED "could not create a directory under $aside_parent$note"
+# Put vacated paths back where they were. One that is identical to HEAD's
+# version and was deleted by the update is dropped instead when asked to.
+# One whose place was taken meanwhile stays under the Git directory.
+restore_vacated() {
+  local drop_stale=$1
+  local i path aside
+
+  for i in "${!vacated_paths[@]}"; do
+    path=${vacated_paths[$i]}
+    aside=${vacated_asides[$i]}
+    [[ -e $aside || -L $aside ]] || continue
+    if ((drop_stale)) && [[ -n ${stale[$path]+present} && -f $aside && ! -L $aside &&
+      "$(g hash-object --path="$path" -- "$aside" 2>/dev/null)" == "${head_entry[$path]#* }" ]]; then
+      rm -f -- "$aside"
+      continue
+    fi
+    if [[ ! -e $primary/$path && ! -L $primary/$path && -z $(non_directory_ancestor "$path") ]] &&
+      mkdir -p -- "$(dirname -- "$primary/$path")" 2>/dev/null &&
+      mv -n -- "$aside" "$primary/$path" 2>/dev/null && [[ ! -e $aside && ! -L $aside ]]; then
+      ((drop_stale)) && details+=("kept $path (deleted by the update; it stays, untracked)")
+    else
+      leftovers+=("moved $path -> $aside (something else took its place during the sync)")
+    fi
+  done
+  vacated_paths=()
+  vacated_asides=()
+  if [[ -n $aside_root ]]; then
+    find "$aside_root" -depth -type d -empty -delete 2>/dev/null
+    rmdir -- "$aside_parent" 2>/dev/null
+    aside_root=
   fi
-  for path in "${in_the_way[@]}"; do
-    moves_with_ancestor "$path" && continue
-    [[ -e $primary/$path || -L $primary/$path ]] || continue
+  return 0
+}
+
+# Undo an attempt: the index entries, the saved ref and the vacated paths.
+undo_attempt() {
+  local path
+
+  if ((${#changed[@]})); then
+    for path in "${changed[@]}"; do
+      if [[ -n ${index_entry[$path]+present} ]]; then
+        printf '%s\t%s\0' "${index_entry[$path]}" "$path"
+      else
+        printf '0 %s\t%s\0' "$no_object" "$path"
+      fi
+    done | g update-index --add --replace -z --index-info >/dev/null 2>&1
+  fi
+  for path in "${!hidden[@]}"; do
+    printf '%s\0' "$path"
+  done | GIT_LITERAL_PATHSPECS=1 g update-index --skip-worktree -z --stdin >/dev/null 2>&1
+  if [[ -n $saved_ref ]]; then
+    g update-ref -d "$saved_ref" >/dev/null 2>&1
+    saved_ref=
+  fi
+  restore_vacated 0
+}
+
+# One attempt. Returns 0 once HEAD is at the target.
+attempt_sync() {
+  local path aside resolved merge_log merged
+
+  details=()
+  vacated_paths=()
+  vacated_asides=()
+  saved_ref=
+  if ((${#saved_staged[@]})); then
+    save_staged || {
+      saved_ref=
+      merge_error='could not save staged versions'
+      return 1
+    }
+  fi
+  for path in "${vacate[@]}"; do
+    resolved=$(realpath -m -- "$primary/$path")
+    if [[ $resolved != "$primary"/* || $resolved == "$git_dir" || $resolved == "$git_dir"/* ]]; then
+      merge_error="refusing to move a path outside the work tree: $path"
+      undo_attempt
+      return 1
+    fi
     # Moving a directory that holds another repository or a linked worktree
     # would break it.
     if [[ -d $primary/$path && ! -L $primary/$path &&
       -n $(find "$primary/$path" -name .git -print -quit 2>/dev/null) ]]; then
-      finish FAILED "a directory in the way holds another Git checkout: $path$note"
+      merge_error="a directory the update deletes holds another Git checkout: $path"
+      undo_attempt
+      return 1
+    fi
+    if [[ -z $aside_root ]] && ! new_aside_root; then
+      merge_error="could not create a directory under $aside_parent"
+      undo_attempt
+      return 1
     fi
     aside=$aside_root/files/$path
-    mkdir -p -- "$(dirname -- "$aside")" && mv -- "$primary/$path" "$aside" ||
-      finish FAILED "could not move a path aside: $path$note"
-    moved=$((moved + 1))
-    note="; moved $moved path(s) under $aside_parent"
-    details+=("moved $path -> $aside")
-  done
-  for path in "${staged_only[@]}"; do
-    unsafe_path "$path" && finish FAILED "refusing to export an unsafe path: $path$note"
-    exported=$(GIT_LITERAL_PATHSPECS=1 g checkout-index --temp -- "$path" 2>/dev/null) ||
-      finish FAILED "could not keep the staged version of $path$note"
-    exported=${exported%%$'\t'*}
-    aside=$aside_root/staged/$path
-    if [[ -n $exported && -f $primary/$exported ]] &&
-      mkdir -p -- "$(dirname -- "$aside")" && mv -- "$primary/$exported" "$aside"; then
-      details+=("kept the staged version of $path -> $aside")
-    else
-      [[ -z $exported ]] || rm -f -- "$primary/$exported"
-      finish FAILED "could not keep the staged version of $path$note"
+    if ! mkdir -p -- "$(dirname -- "$aside")" || ! mv -- "$primary/$path" "$aside"; then
+      merge_error="could not move a path out of the way: $path"
+      undo_attempt
+      return 1
     fi
+    vacated_paths+=("$path")
+    vacated_asides+=("$aside")
   done
-  for path in "${restored[@]}"; do
-    [[ -n ${reported_restore[$path]+present} ]] && continue
-    reported_restore[$path]=1
-    details+=("restored $path (deleted locally, changed by the update)")
-  done
-  # Nothing needed moving after all: leave no empty directory behind.
-  [[ -z $aside_root ]] || rmdir -- "$aside_root" "$aside_parent" 2>/dev/null || true
-  if ((${#blocking[@]})); then
-    printf '%s\0' "${blocking[@]}" |
-      GIT_LITERAL_PATHSPECS=1 g reset --quiet --pathspec-from-file=- --pathspec-file-nul >/dev/null 2>&1
+  if ((${#plan[@]})) && ! printf '%s\0' "${plan[@]}" |
+    g update-index --add --replace -z --index-info >/dev/null 2>&1; then
+    merge_error='could not update the index'
+    undo_attempt
+    return 1
   fi
 
   # --no-overwrite-ignore refuses, instead of silently replacing, an ignored
   # local file that an incoming commit tracks. Autostash is off so Git
   # reports a blocker before moving HEAD instead of reapplying edits into
   # conflicts.
-  stop_if_changed
-  if g -c merge.autoStash=false merge --ff-only --no-autostash --no-overwrite-ignore --quiet "$target" 2>/dev/null &&
+  if ! unchanged; then
+    merge_error='the checkout changed branch or commit during the sync'
+    undo_attempt
+    return 1
+  fi
+  # Git's messages go to a file, not a pipe: a background process started by
+  # a hook would hold a pipe open and keep this command waiting for it.
+  merge_log=$(mktemp "$common_dir/primary-sync-merge.XXXXXX") || merge_log=/dev/null
+  merged=0
+  g -c merge.autoStash=false merge --ff-only --no-autostash --no-overwrite-ignore --quiet "$target" \
+    </dev/null >/dev/null 2>"$merge_log" && merged=1
+  merge_error=
+  [[ $merge_log == /dev/null ]] || {
+    IFS= read -r merge_error <"$merge_log"
+    rm -f -- "$merge_log"
+  }
+  if ((merged)) &&
     [[ $(g symbolic-ref --quiet --short HEAD 2>/dev/null) == "$branch" && $(g rev-parse HEAD) == "$target" ]]; then
+    if ((${#hide[@]})); then
+      printf '%s\0' "${hide[@]}" |
+        GIT_LITERAL_PATHSPECS=1 g update-index --skip-worktree -z --stdin >/dev/null 2>&1
+    fi
+    for path in "${kept[@]}"; do
+      details+=("kept $path (local version stays; the update's version is not checked out)")
+    done
+    restore_vacated 1
+    for path in "${saved_staged[@]}"; do
+      details+=("saved the staged version of $path in $saved_ref")
+    done
+    return 0
+  fi
+  undo_attempt
+  return 1
+}
+
+signature=
+for attempt in 1 2 3 4 5; do
+  unchanged || finish FAILED 'the checkout changed branch or commit during the sync'
+  if attempt_sync; then
+    note=
+    ((${#kept[@]})) && note+="; kept ${#kept[@]} local path(s) in place"
+    [[ -n $saved_ref ]] && note+="; staged versions saved in $saved_ref"
+    ((${#leftovers[@]})) && note+="; ${#leftovers[@]} path(s) moved under $aside_parent"
+    details+=("${leftovers[@]}")
     finish UPDATED "$branch by $behind commit(s)$note"
   fi
-  find_what_blocks
-  ((${#in_the_way[@]} || ${#blocking[@]})) || break
+  # Something changed between the plan and the merge, such as a file saved
+  # into a path that had to be absent. Plan again; give up when the plan no
+  # longer changes.
+  analyze
+  next_signature=$(printf '%s\0' "${plan[@]}" -- "${vacate[@]}" | cksum)
+  [[ $next_signature != "$signature" ]] || break
+  signature=$next_signature
 done
 
-finish FAILED "fast-forward failed$note"
+details=("${leftovers[@]}")
+finish FAILED "fast-forward failed: ${merge_error:-unknown error}"
