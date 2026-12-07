@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.22.0](https://github.com/jlapenna/repo-tools/compare/v4.21.5...v4.22.0) (2026-12-07)
+
+
+### Features
+
+* **sync-primary:** fast-forward a primary checkout with one locking command ([#368](https://github.com/jlapenna/repo-tools/issues/368)) ([7881e64](https://github.com/jlapenna/repo-tools/commit/7881e64e77ac5e662d0748bee60289d7d7e4c3bc))
+
 ## [4.21.5](https://github.com/jlapenna/repo-tools/compare/v4.21.4...v4.21.5) (2026-12-07)
 
 
