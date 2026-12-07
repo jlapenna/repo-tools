@@ -532,19 +532,23 @@ hide_paths() {
   printf '%s\0' "$@" | g update-index --assume-unchanged -z --stdin >/dev/null 2>&1
 }
 
-# "mode object" of the file at a location, as Git would record it for the
-# given path. Empty for a directory or anything Git does not track.
-disk_entry() {
-  local path=$1 file=$2
-  local object
+# The file at a location holds exactly what Git checks out for an entry
+# ("mode object") at the given path: the same bytes after Git's own
+# conversion, not merely content that would be stored as the same object.
+holds_checkout_of() {
+  local path=$1 file=$2 mode=${3%% *} object=${3#* }
 
-  if [[ -L $file ]]; then
-    object=$(printf '%s' "$(readlink -- "$file")" | g hash-object --stdin 2>/dev/null) || return 0
-    printf '120000 %s' "$object"
-  elif [[ -f $file ]]; then
-    object=$(g hash-object --path="$path" -- "$file" 2>/dev/null) || return 0
-    if [[ -x $file ]]; then printf '100755 %s' "$object"; else printf '100644 %s' "$object"; fi
-  fi
+  case $mode in
+    120000)
+      [[ -L $file && $(readlink -- "$file") == "$(g cat-file blob "$object" 2>/dev/null)" ]]
+      ;;
+    100644 | 100755)
+      [[ -f $file && ! -L $file ]] || return 1
+      g cat-file --filters --path="$path" "$object" 2>/dev/null | cmp -s - "$file"
+      [[ ${PIPESTATUS[0]} -eq 0 && ${PIPESTATUS[1]} -eq 0 ]]
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 # Git writes the files nobody changed. Before it does, each one gets a second
@@ -556,6 +560,7 @@ disk_entry() {
 # - A save written into one of these files while Git is replacing it lands in
 #   the linked file, which is then kept and reported.
 git_writes=()               # paths Git itself writes or deletes in the merge
+merge_ran=0                 # Git's merge was started in this attempt
 declare -A present_before=()
 declare -A snapshot_stat=() # size and modification time of each linked file
 snapshot_root=
@@ -616,6 +621,16 @@ drop_snapshot() {
   snapshot_root=
 }
 
+# The update puts files beneath this path, so Git makes a directory there.
+git_made_directory() {
+  local incoming
+
+  for incoming in "${git_writes[@]}"; do
+    [[ $incoming != "$1"/* || -z ${target_entry[$incoming]-} ]] || return 0
+  done
+  return 1
+}
+
 # After a failed merge, with HEAD and the index where they were: put back
 # each file Git already replaced or removed. What Git wrote is removed only
 # while it still holds exactly that: it is taken out of the way first and
@@ -639,8 +654,8 @@ restore_partial() {
       settled[$path]=1
       continue
     fi
-    [[ -n $target_now && $target_now != "$head_now" &&
-      $(disk_entry "$path" "$file") == "$target_now" ]] || continue
+    [[ -n $target_now && $target_now != "$head_now" ]] || continue
+    holds_checkout_of "$path" "$file" "$target_now" || continue
     if [[ -z $aside_root ]] && ! new_aside_root; then
       failed+=("$path")
       settled[$path]=1
@@ -652,7 +667,7 @@ restore_partial() {
       settled[$path]=1
       continue
     fi
-    if [[ $(disk_entry "$path" "$aside") != "$target_now" ]]; then
+    if ! holds_checkout_of "$path" "$aside" "$target_now"; then
       # Saved to between the two checks: it is somebody's work.
       mv -n -- "$aside" "$file" 2>/dev/null && [[ ! -e $aside && ! -L $aside ]] ||
         leftovers+=("moved $path -> $aside (saved to while a failed sync was undone)")
@@ -665,12 +680,28 @@ restore_partial() {
   for path in "${git_writes[@]}"; do
     [[ ${present_before[$path]-} == file && -z ${settled[$path]+present} ]] || continue
     file=$primary/$path
-    # A directory Git made in the file's place, empty now.
-    [[ ! -d $file || -L $file ]] || find "$file" -depth -type d -empty -delete 2>/dev/null
+    link=
+    [[ -z $snapshot_root ]] || link=$snapshot_root/$path
+    [[ -n $link && (-e $link || -L $link) ]] || link=
+    # Something that is not a directory now stands where one of the file's
+    # directories was, perhaps a symlink leading elsewhere. Nothing is
+    # removed or written through it: the linked file is kept and reported.
+    if [[ -n $(non_directory_ancestor "$path") ]]; then
+      if [[ -n $link ]] && mkdir -p -- "$(dirname -- "$aside_root/blocked/$path")" 2>/dev/null &&
+        mv -n -- "$link" "$aside_root/blocked/$path" 2>/dev/null; then
+        leftovers+=("moved $path -> $aside_root/blocked/$path (its directory was replaced during the sync)")
+      else
+        failed+=("$path")
+      fi
+      continue
+    fi
+    # A directory Git made in the file's place, empty now that its files
+    # are gone.
+    if [[ -d $file && ! -L $file ]] && git_made_directory "$path"; then
+      find "$file" -depth -type d -empty -delete 2>/dev/null
+    fi
     if ! on_disk "$path"; then
-      link=
-      [[ -z $snapshot_root ]] || link=$snapshot_root/$path
-      if [[ -n $link && (-e $link || -L $link) ]]; then
+      if [[ -n $link ]]; then
         mkdir -p -- "$(dirname -- "$file")" 2>/dev/null
         mv -n -- "$link" "$file" 2>/dev/null
       elif [[ -n ${head_entry[$path]-} ]]; then
@@ -773,10 +804,19 @@ restore_vacated() {
 undo_attempt() {
   local path
 
-  # First, while the index still holds the plan: it has HEAD's version of
-  # each file Git was writing, for one that has to come from the index. This
-  # also drops the linked files of an attempt that never reached the merge.
-  restore_partial
+  # A merge that ran and failed may have replaced some files: put them back
+  # first, while the index still holds the plan (it has HEAD's version of
+  # each file Git was writing, for one that has to come from the index).
+  # An attempt that never reached the merge, or a checkout that is now on
+  # another branch or commit, has nothing of Git's to undo: only the linked
+  # files are released.
+  if ((merge_ran)) && unchanged; then
+    restore_partial
+  else
+    git_writes=()
+    drop_snapshot 'saved to during the sync'
+  fi
+  merge_ran=0
   if ((${#changed[@]})); then
     for path in "${changed[@]}"; do
       if [[ -n ${index_entry[$path]+present} ]]; then
@@ -807,6 +847,7 @@ attempt_sync() {
   vacated_paths=()
   vacated_asides=()
   saved_ref=
+  merge_ran=0
   if ((${#saved_staged[@]})); then
     save_staged || {
       saved_ref=
@@ -885,6 +926,7 @@ attempt_sync() {
   # a hook would hold a pipe open and keep this command waiting for it.
   merge_log=$(mktemp "$common_dir/primary-sync-merge.XXXXXX") || merge_log=/dev/null
   merged=0
+  merge_ran=1
   g -c merge.autoStash=false merge --ff-only --no-autostash --no-overwrite-ignore --quiet "$target" \
     </dev/null >/dev/null 2>"$merge_log" && merged=1
   merge_error=

@@ -589,6 +589,7 @@ rm "$primary/local2.env"
 printf 'tracked\n' >"$publisher/z-fail.txt"
 printf 'tracked\n' >"$publisher/becomes-dir"
 mkdir "$publisher/becomes-file" && printf 'tracked\n' >"$publisher/becomes-file/inner"
+mkdir "$publisher/nested" && printf 'tracked\n' >"$publisher/nested/leaf"
 publish filter-target
 sync "$primary"
 git -C "$primary" config filter.bad.smudge false
@@ -597,6 +598,7 @@ git -C "$primary" config filter.bad.required true
 printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
 printf 'v3\n' >>"$publisher/a-slow.txt"
 printf 'v3\n' >>"$publisher/z-fail.txt"
+printf 'v3\n' >>"$publisher/nested/leaf"
 # The same update turns a file into a directory and a directory into a file,
 # so undoing it has to clear what Git put in their places first.
 git -C "$publisher" rm -r --quiet becomes-dir becomes-file
@@ -613,6 +615,56 @@ sync "$primary"
   fail "a failed checkout left files replaced or missing: $(git -C "$primary" status --short)"
 [[ $(snapshot) == "$before" ]] || fail 'a failed checkout did not put the same files back'
 [[ -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside || fail "a failed checkout left the primary dirty: $(git -C "$primary" status --short)"
+
+# While that checkout is failing, someone saves a file Git has just replaced,
+# with line endings Git would store as the incoming version. The bytes
+# differ from what Git checks out, so the save is theirs and stays.
+cat >"$test_root/smudge-bad" <<SMUDGE
+#!/usr/bin/env bash
+cat >/dev/null
+if [[ -e $test_root/crlf-save ]]; then
+  rm "$test_root/crlf-save"
+  cp "$test_root/crlf-version" "$primary/a-slow.txt"
+fi
+if [[ -e $test_root/swap-parent ]]; then
+  rm "$test_root/swap-parent"
+  mv "$primary/nested" "$test_root/nested-moved"
+  ln -s "$test_root/outside" "$primary/nested"
+fi
+exit 1
+SMUDGE
+chmod +x "$test_root/smudge-bad"
+git -C "$primary" config filter.bad.smudge "$test_root/smudge-bad"
+printf 'z-fail.txt filter=bad\na-slow.txt text\n' >"$primary/.git/info/attributes"
+sed 's/$/\r/' "$publisher/a-slow.txt" >"$test_root/crlf-version"
+: >"$test_root/crlf-save"
+sync "$primary"
+[[ ! -e $test_root/crlf-save ]] || fail 'line-ending save fixture did not fire'
+[[ $status -eq 1 && $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail "a failing filter was not reported: $status $output"
+cmp -s "$primary/a-slow.txt" "$test_root/crlf-version" ||
+  fail "a save made during a failed checkout was lost: $(od -c "$primary/a-slow.txt" 2>&1 | head -3)"
+no_aside || fail "undoing a failed checkout left files behind: $(find "$primary/.git/primary-sync")"
+git -C "$primary" restore a-slow.txt
+printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the line-ending case left the primary dirty: $(git -C "$primary" status --short)"
+
+# While it is failing, a directory of a file Git has just replaced becomes a
+# symlink that leads out of the checkout. Nothing is removed or written
+# through it: the file's earlier version is kept aside and reported.
+mkdir -p "$test_root/outside/leaf/deep"
+: >"$test_root/swap-parent"
+sync "$primary"
+[[ ! -e $test_root/swap-parent ]] || fail 'parent-swap fixture did not fire'
+[[ $status -eq 1 && $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail "a failing filter was not reported: $status $output"
+[[ -d $test_root/outside/leaf/deep ]] || fail 'undoing a failed checkout removed directories outside the checkout'
+[[ -z $(find "$test_root/outside" -type f) ]] || fail 'undoing a failed checkout wrote outside the checkout'
+blocked=$(sed -n 's/^  moved nested\/leaf -> \(.*\) (its directory was replaced during the sync)$/\1/p' <<<"$output")
+[[ -n $blocked && $(cat "$blocked") == tracked ]] || fail "the file's earlier version was not kept aside and reported: $output"
+rm "$primary/nested"
+mv "$test_root/nested-moved" "$primary/nested"
+git -C "$primary" restore nested/leaf
+rm -rf "$primary/.git/primary-sync" "$test_root/outside"
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the parent-swap case left the primary dirty: $(git -C "$primary" status --short)"
 rm "$primary/.git/info/attributes"
 git -C "$primary" config --remove-section filter.bad
 sync "$primary"
@@ -773,28 +825,36 @@ rm "$test_root/shim/git"
 
 # The same switch landing later, after the sync has prepared the checkout
 # and just before Git would merge: the sync stops and leaves nothing of its
-# own behind.
-sync "$primary"
-advance_remote switch-late
-cat >"$test_root/shim/cp" <<SHIM
+# own behind. The second time the checkout moves to a branch that already
+# holds the incoming files, which are that branch's and stay as they are.
+git -C "$primary" branch --quiet --no-track ahead
+for late_branch in topic ahead; do
+  sync "$primary"
+  advance_remote "switch-late-$late_branch"
+  cat >"$test_root/shim/cp" <<SHIM
 #!/usr/bin/env bash
 $(command -v cp) "\$@" || exit
 if [[ -e $test_root/switch-late && " \$* " == *" -Pl "* ]]; then
   rm "$test_root/switch-late"
-  $(command -v git) -C "$primary" switch --quiet topic
+  [[ $late_branch != ahead ]] || $(command -v git) -C "$primary" branch --quiet --force ahead origin/main
+  $(command -v git) -C "$primary" switch --quiet $late_branch
 fi
 SHIM
-chmod +x "$test_root/shim/cp"
-: >"$test_root/switch-late"
-status=0
-output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || status=$?
-rm "$test_root/shim/cp"
-[[ ! -e $test_root/switch-late ]] || fail 'late branch-switch fixture did not fire'
-[[ $status -eq 1 ]] && grep -q '^FAILED	.*the checkout changed branch or commit during the sync' <<<"$output" ||
-  fail "a branch switched just before the merge was not reported: $status $output"
-[[ $(git -C "$primary" symbolic-ref --short HEAD) == topic && -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside ||
-  fail "a sync stopped before the merge left something behind: $(git -C "$primary" status --short; find "$primary/.git/primary-sync" 2>/dev/null)"
-git -C "$primary" switch --quiet main
+  chmod +x "$test_root/shim/cp"
+  : >"$test_root/switch-late"
+  status=0
+  output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || status=$?
+  rm "$test_root/shim/cp"
+  [[ ! -e $test_root/switch-late ]] || fail 'late branch-switch fixture did not fire'
+  [[ $status -eq 1 ]] && grep -q '^FAILED	.*the checkout changed branch or commit during the sync' <<<"$output" ||
+    fail "a branch switched just before the merge was not reported: $status $output"
+  [[ $(git -C "$primary" symbolic-ref --short HEAD) == "$late_branch" && -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside ||
+    fail "a sync stopped before the merge left something behind on $late_branch: $(git -C "$primary" status --short; find "$primary/.git/primary-sync" 2>/dev/null)"
+  [[ $late_branch != ahead ]] || cmp -s "$primary/file.txt" "$publisher/file.txt" ||
+    fail 'a sync stopped before the merge replaced a file of the branch the checkout moved to'
+  git -C "$primary" switch --quiet main
+done
+git -C "$primary" branch --quiet -D ahead
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it was back on main: $output"
 
