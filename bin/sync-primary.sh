@@ -34,7 +34,7 @@ followed by indented lines naming every local path it had to work around.
            commits on it, or a Git operation unfinished (exit 3)
   FAILED   could not fetch, lock or fast-forward; nothing changed (exit 1)
 
-Local files are never overwritten, and they stay where they are:
+A file with local changes is never overwritten, and it stays where it is:
 
   kept     A local file or directory stands where an incoming commit changes
            or adds a path. It stays as it is, and the incoming version of
@@ -42,6 +42,8 @@ Local files are never overwritten, and they stay where they are:
            "git diff" compares your version with the new HEAD. A file that
            was ignored before stays hidden from "git status" and "git add"
            (its index entry is marked skip-worktree and assume-unchanged).
+           A tracked file that was deleted locally stays deleted when an
+           incoming commit changes it.
   kept, now untracked
            An incoming commit deletes a file that has local changes. The
            file stays, untracked.
@@ -189,7 +191,10 @@ else
     finish FAILED "the checkout switched to a branch of $remote during the fetch"
 fi
 [[ -n $default_ref ]] || finish SKIPPED "cannot determine $remote default branch"
-if [[ $merge_ref != "$default_ref" || $upstream != "$remote/${default_ref#refs/heads/}" ]]; then
+# The local branch must be the default branch itself, not another branch
+# that happens to track it.
+if [[ refs/heads/$branch != "$default_ref" || $merge_ref != "$default_ref" ||
+  $upstream != "$remote/${default_ref#refs/heads/}" ]]; then
   finish SKIPPED "current branch is not $remote default (${default_ref#refs/heads/})"
 fi
 
@@ -317,6 +322,7 @@ plan=()                     # index records to write: "mode object<TAB>path"
 changed=()                  # paths whose index entry the plan changes
 kept=()                     # local paths that stay in place of the update
 hide=()                     # kept paths that were ignored before
+gone=()                     # tracked files deleted locally, which stay deleted
 saved_staged=()             # staged versions that exist nowhere on disk
 vacate=()                   # paths that must be absent while Git merges
 declare -A kept_seen=()
@@ -358,6 +364,7 @@ analyze() {
   kept=()
   kept_seen=()
   hide=()
+  gone=()
   for path in "${incoming_paths[@]}"; do
     head_now=${head_entry[$path]-}
     target_now=${target_entry[$path]-}
@@ -375,11 +382,12 @@ analyze() {
       fi
       conflict=1
     elif [[ -n $target_now && -n $head_now ]]; then
-      # Changed by the update. A file deleted locally is simply restored,
-      # unless something stands where one of its directories was.
+      # Changed by the update. A file deleted locally is a local change too:
+      # it stays deleted. An entry Git does not compare with the work tree,
+      # such as one outside a sparse checkout, is absent by design.
       if on_disk "$path"; then
         [[ -n ${dirty_index[$path]+present} || -n ${hidden[$path]+present} ]] && conflict=1
-      elif [[ -n $ancestor ]]; then
+      elif [[ -n $ancestor || -z ${hidden[$path]+present} ]]; then
         conflict=1
       fi
     elif [[ -n $target_now ]]; then
@@ -417,6 +425,8 @@ analyze() {
         fi
       elif [[ -n $ancestor ]]; then
         keep "$ancestor"
+      elif [[ -n $head_now ]]; then
+        gone+=("$path")
       fi
     elif [[ -n $index_now ]]; then
       plan+=("0 $no_object"$'\t'"$path")
@@ -475,6 +485,9 @@ if ((dry_run)); then
   for path in "${kept[@]}"; do
     details+=("would keep $path (local version stays; the update's version is not checked out)")
   done
+  for path in "${gone[@]}"; do
+    details+=("would keep $path (deleted locally; it stays deleted)")
+  done
   for path in "${vacate[@]}"; do
     [[ -n ${stale[$path]+present} ]] || details+=("would keep $path (deleted by the update; it stays, untracked)")
   done
@@ -483,6 +496,7 @@ if ((dry_run)); then
   done
   detail="fast-forward $branch by $behind commit(s)"
   ((${#kept[@]})) && detail+="; keep ${#kept[@]} local path(s) in place"
+  ((${#gone[@]})) && detail+="; leave ${#gone[@]} local deletion(s)"
   finish PLANNED "$detail"
 fi
 
@@ -518,19 +532,26 @@ hide_paths() {
   printf '%s\0' "$@" | g update-index --assume-unchanged -z --stdin >/dev/null 2>&1
 }
 
-# "mode object" of the file at a location, as Git would record it for the
-# given path. Empty for a directory or anything Git does not track.
-disk_entry() {
-  local path=$1 file=$2
-  local object
+# The file at a location holds exactly what Git checks out for an entry
+# ("mode object") at the given path: the same executable bit and the same
+# bytes after Git's own conversion, not merely content that would be stored
+# as the same object.
+holds_checkout_of() {
+  local path=$1 file=$2 mode=${3%% *} object=${3#* }
 
-  if [[ -L $file ]]; then
-    object=$(printf '%s' "$(readlink -- "$file")" | g hash-object --stdin 2>/dev/null) || return 0
-    printf '120000 %s' "$object"
-  elif [[ -f $file ]]; then
-    object=$(g hash-object --path="$path" -- "$file" 2>/dev/null) || return 0
-    if [[ -x $file ]]; then printf '100755 %s' "$object"; else printf '100644 %s' "$object"; fi
-  fi
+  case $mode in
+    120000)
+      [[ -L $file && $(readlink -- "$file") == "$(g cat-file blob "$object" 2>/dev/null)" ]]
+      ;;
+    100644 | 100755)
+      [[ -f $file && ! -L $file ]] || return 1
+      # The executable bit is part of what Git checks out.
+      if [[ -x $file ]]; then [[ $mode == 100755 ]]; else [[ $mode == 100644 ]]; fi || return 1
+      g cat-file --filters --path="$path" "$object" 2>/dev/null | cmp -s - "$file"
+      [[ ${PIPESTATUS[0]} -eq 0 && ${PIPESTATUS[1]} -eq 0 ]]
+      ;;
+    *) return 1 ;;
+  esac
 }
 
 # Git writes the files nobody changed. Before it does, each one gets a second
@@ -542,6 +563,7 @@ disk_entry() {
 # - A save written into one of these files while Git is replacing it lands in
 #   the linked file, which is then kept and reported.
 git_writes=()               # paths Git itself writes or deletes in the merge
+merge_ran=0                 # Git's merge was started in this attempt
 declare -A present_before=()
 declare -A snapshot_stat=() # size and modification time of each linked file
 snapshot_root=
@@ -567,7 +589,7 @@ take_snapshot() {
   snapshot_root=
   snapshot_stat=()
   for path in "${!present_before[@]}"; do
-    [[ -d $primary/$path && ! -L $primary/$path ]] || files+=("$path")
+    [[ ${present_before[$path]} != file ]] || files+=("$path")
   done
   ((${#files[@]})) || return 0
   [[ -n $aside_root ]] || new_aside_root || return 1
@@ -581,23 +603,35 @@ take_snapshot() {
   return 0
 }
 
-# After a successful merge: drop the linked files, except one that was
-# written to meanwhile.
+# Drop the linked files, except one that was written to since it was linked.
 drop_snapshot() {
-  local path
+  local reason=${1:-saved to while Git was replacing the file}
+  local path unchanged_links=()
   local -A now=()
 
   [[ -n $snapshot_root ]] || return 0
   read_snapshot_stat now
   for path in "${!now[@]}"; do
     if [[ ${now[$path]} != "${snapshot_stat[$path]-}" ]]; then
-      leftovers+=("moved $path -> $snapshot_root/$path (saved to while Git was replacing the file)")
+      leftovers+=("moved $path -> $snapshot_root/$path ($reason)")
     else
-      rm -f -- "$snapshot_root/$path"
+      unchanged_links+=("$path")
     fi
   done
+  ((${#unchanged_links[@]} == 0)) ||
+    printf '%s\0' "${unchanged_links[@]}" | (cd "$snapshot_root" && xargs -0 -r rm -f --)
   find "$snapshot_root" -type l -delete 2>/dev/null
   snapshot_root=
+}
+
+# The update puts files beneath this path, so Git makes a directory there.
+git_made_directory() {
+  local incoming
+
+  for incoming in "${git_writes[@]}"; do
+    [[ $incoming != "$1"/* || -z ${target_entry[$incoming]-} ]] || return 0
+  done
+  return 1
 }
 
 # After a failed merge, with HEAD and the index where they were: put back
@@ -606,55 +640,83 @@ drop_snapshot() {
 # checked again, and nothing is written over a file that is there.
 restore_partial() {
   local path target_now head_now file link aside failed=()
+  local -A settled=()
 
+  # First take away what Git wrote, everywhere, so that a file Git replaced
+  # with a directory, or a directory it replaced with a file, has its place
+  # back before anything is restored.
   for path in "${git_writes[@]}"; do
+    on_disk "$path" || continue
     target_now=${target_entry[$path]-}
     head_now=${head_entry[$path]-}
     file=$primary/$path
     link=
     [[ -z $snapshot_root ]] || link=$snapshot_root/$path
-    [[ -n $link && (-e $link || -L $link) ]] || link=
-    if on_disk "$path"; then
-      if [[ -n $link ]] && same_file "$link" "$file"; then
-        rm -f -- "$link" # Git never got to this one.
-        continue
-      fi
-      [[ -n $target_now && $target_now != "$head_now" &&
-        $(disk_entry "$path" "$file") == "$target_now" ]] || continue
-      if [[ -z $aside_root ]] && ! new_aside_root; then
-        failed+=("$path")
-        continue
-      fi
-      aside=$aside_root/partial/$path
-      if ! mkdir -p -- "$(dirname -- "$aside")" || ! mv -- "$file" "$aside"; then
-        failed+=("$path")
-        continue
-      fi
-      if [[ $(disk_entry "$path" "$aside") != "$target_now" ]]; then
-        # Saved to between the two checks: it is somebody's work.
-        mv -n -- "$aside" "$file" 2>/dev/null && [[ ! -e $aside && ! -L $aside ]] ||
-          leftovers+=("moved $path -> $aside (saved to while a failed sync was undone)")
-        continue
-      fi
-      rm -f -- "$aside"
+    if [[ -n $link && (-e $link || -L $link) ]] && same_file "$link" "$file"; then
+      rm -f -- "$link" # Git never got to this one.
+      settled[$path]=1
+      continue
     fi
-    [[ -n ${present_before[$path]+present} ]] || continue
-    if [[ -n $link ]]; then
-      mkdir -p -- "$(dirname -- "$file")" 2>/dev/null
-      mv -n -- "$link" "$file" 2>/dev/null
-    elif [[ -n $head_now ]]; then
-      printf '%s\0' "$path" | g checkout-index -z --stdin >/dev/null 2>&1
+    [[ -n $target_now && $target_now != "$head_now" ]] || continue
+    holds_checkout_of "$path" "$file" "$target_now" || continue
+    if [[ -z $aside_root ]] && ! new_aside_root; then
+      failed+=("$path")
+      settled[$path]=1
+      continue
+    fi
+    aside=$aside_root/partial/$path
+    if ! mkdir -p -- "$(dirname -- "$aside")" || ! mv -- "$file" "$aside"; then
+      failed+=("$path")
+      settled[$path]=1
+      continue
+    fi
+    if ! holds_checkout_of "$path" "$aside" "$target_now"; then
+      # Saved to between the two checks: it is somebody's work.
+      mv -n -- "$aside" "$file" 2>/dev/null && [[ ! -e $aside && ! -L $aside ]] ||
+        leftovers+=("moved $path -> $aside (saved to while a failed sync was undone)")
+      settled[$path]=1
+      continue
+    fi
+    rm -f -- "$aside"
+  done
+  # Then put back each file that was there.
+  for path in "${git_writes[@]}"; do
+    [[ ${present_before[$path]-} == file && -z ${settled[$path]+present} ]] || continue
+    file=$primary/$path
+    link=
+    [[ -z $snapshot_root ]] || link=$snapshot_root/$path
+    [[ -n $link && (-e $link || -L $link) ]] || link=
+    # Something that is not a directory now stands where one of the file's
+    # directories was, perhaps a symlink leading elsewhere. Nothing is
+    # removed or written through it: the linked file is kept and reported.
+    if [[ -n $(non_directory_ancestor "$path") ]]; then
+      if [[ -n $link ]] && mkdir -p -- "$(dirname -- "$aside_root/blocked/$path")" 2>/dev/null &&
+        mv -n -- "$link" "$aside_root/blocked/$path" 2>/dev/null; then
+        leftovers+=("moved $path -> $aside_root/blocked/$path (its directory was replaced during the sync)")
+      else
+        failed+=("$path")
+      fi
+      continue
+    fi
+    # A directory Git made in the file's place, empty now that its files
+    # are gone.
+    if [[ -d $file && ! -L $file ]] && git_made_directory "$path"; then
+      find "$file" -depth -type d -empty -delete 2>/dev/null
+    fi
+    if ! on_disk "$path"; then
+      if [[ -n $link ]]; then
+        mkdir -p -- "$(dirname -- "$file")" 2>/dev/null
+        mv -n -- "$link" "$file" 2>/dev/null
+      elif [[ -n ${head_entry[$path]-} ]]; then
+        printf '%s\0' "$path" | g checkout-index -z --stdin >/dev/null 2>&1
+      fi
     fi
     on_disk "$path" || failed+=("$path")
   done
   git_writes=()
-  if [[ -n $snapshot_root ]]; then
-    # Anything still linked belongs to a path that now holds something else.
-    while IFS= read -r -d '' path; do
-      leftovers+=("moved $path -> $snapshot_root/$path (its place was taken while a failed sync was undone)")
-    done < <(find "$snapshot_root" \( -type f -o -type l \) -printf '%P\0' 2>/dev/null)
-    snapshot_root=
-  fi
+  # Anything still linked belongs to a path that now holds something else.
+  # It is HEAD's version, which Git has, unless it was written to.
+  drop_snapshot 'saved to while a failed sync was undone'
   ((${#failed[@]} == 0)) || merge_error+="; could not put back ${#failed[@]} file(s) Git had already replaced: ${failed[*]}"
 }
 
@@ -681,6 +743,26 @@ save_staged() {
   done
 }
 
+# A file that was hidden from Git and is now untracked would be picked up by
+# "git add". Ignore it through the repository's own exclude file. Fails when
+# an ignore rule in the tree overrides that.
+keep_ignored() {
+  local path=$1
+  local pattern exclude=$common_dir/info/exclude
+
+  g check-ignore -q -- "./$path" 2>/dev/null && return 0
+  [[ $path != *$'\n'* ]] || return 1
+  pattern=${path//\\/\\\\}
+  pattern=${pattern//\*/\\*}
+  pattern=${pattern//\?/\\?}
+  pattern=${pattern//\[/\\[}
+  pattern=${pattern// /\\ }
+  mkdir -p -- "$common_dir/info" || return 1
+  [[ ! -s $exclude || -z $(tail -c 1 -- "$exclude") ]] || printf '\n' >>"$exclude" || return 1
+  printf '/%s\n' "$pattern" >>"$exclude" || return 1
+  g check-ignore -q -- "./$path" 2>/dev/null
+}
+
 # Put vacated paths back where they were. One that is identical to HEAD's
 # version and was deleted by the update is dropped instead when asked to.
 # One whose place was taken meanwhile stays under the Git directory.
@@ -700,7 +782,13 @@ restore_vacated() {
     if [[ ! -e $primary/$path && ! -L $primary/$path && -z $(non_directory_ancestor "$path") ]] &&
       mkdir -p -- "$(dirname -- "$primary/$path")" 2>/dev/null &&
       mv -n -- "$aside" "$primary/$path" 2>/dev/null && [[ ! -e $aside && ! -L $aside ]]; then
-      ((drop_stale)) && details+=("kept $path (deleted by the update; it stays, untracked)")
+      if ((drop_stale)); then
+        if [[ -n ${hidden[$path]+present} ]] && ! keep_ignored "$path"; then
+          details+=("kept $path (deleted by the update; it stays, untracked, and \"git add\" would now pick it up)")
+        else
+          details+=("kept $path (deleted by the update; it stays, untracked)")
+        fi
+      fi
     else
       leftovers+=("moved $path -> $aside (something else took its place during the sync)")
     fi
@@ -719,6 +807,19 @@ restore_vacated() {
 undo_attempt() {
   local path
 
+  # A merge that ran and failed may have replaced some files: put them back
+  # first, while the index still holds the plan (it has HEAD's version of
+  # each file Git was writing, for one that has to come from the index).
+  # An attempt that never reached the merge, or a checkout that is now on
+  # another branch or commit, has nothing of Git's to undo: only the linked
+  # files are released.
+  if ((merge_ran)) && unchanged; then
+    restore_partial
+  else
+    git_writes=()
+    drop_snapshot 'saved to during the sync'
+  fi
+  merge_ran=0
   if ((${#changed[@]})); then
     for path in "${changed[@]}"; do
       if [[ -n ${index_entry[$path]+present} ]]; then
@@ -749,6 +850,7 @@ attempt_sync() {
   vacated_paths=()
   vacated_asides=()
   saved_ref=
+  merge_ran=0
   if ((${#saved_staged[@]})); then
     save_staged || {
       saved_ref=
@@ -801,7 +903,12 @@ attempt_sync() {
   for path in "${incoming_paths[@]}"; do
     [[ ${planned_entry[$path]-} != "${target_entry[$path]-}" ]] || continue
     git_writes+=("$path")
-    on_disk "$path" && present_before[$path]=1
+    on_disk "$path" || continue
+    if [[ -d $primary/$path && ! -L $primary/$path ]]; then
+      present_before[$path]=directory
+    else
+      present_before[$path]=file
+    fi
   done
   if ! take_snapshot; then
     merge_error="could not create a directory under $aside_parent"
@@ -822,6 +929,7 @@ attempt_sync() {
   # a hook would hold a pipe open and keep this command waiting for it.
   merge_log=$(mktemp "$common_dir/primary-sync-merge.XXXXXX") || merge_log=/dev/null
   merged=0
+  merge_ran=1
   g -c merge.autoStash=false merge --ff-only --no-autostash --no-overwrite-ignore --quiet "$target" \
     </dev/null >/dev/null 2>"$merge_log" && merged=1
   merge_error=
@@ -834,6 +942,9 @@ attempt_sync() {
     for path in "${kept[@]}"; do
       details+=("kept $path (local version stays; the update's version is not checked out)")
     done
+    for path in "${gone[@]}"; do
+      details+=("kept $path (deleted locally; it stays deleted)")
+    done
     drop_snapshot
     restore_vacated 1
     for path in "${saved_staged[@]}"; do
@@ -841,9 +952,6 @@ attempt_sync() {
     done
     return 0
   fi
-  # While the index still holds the plan: it has HEAD's version of each file
-  # Git was writing, for one that has to come from the index.
-  restore_partial
   undo_attempt
   return 1
 }
@@ -854,6 +962,7 @@ for attempt in 1 2 3 4 5; do
   if attempt_sync; then
     note=
     ((${#kept[@]})) && note+="; kept ${#kept[@]} local path(s) in place"
+    ((${#gone[@]})) && note+="; left ${#gone[@]} local deletion(s)"
     [[ -n $saved_ref ]] && note+="; staged versions saved in $saved_ref"
     ((${#leftovers[@]})) && note+="; ${#leftovers[@]} path(s) moved under $aside_parent"
     details+=("${leftovers[@]}")

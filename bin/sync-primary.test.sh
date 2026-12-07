@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Protected contract: repo-sync-primary always fast-forwards a primary checkout
 # that is on its remote default branch, never overwrites, moves away or
-# deletes a local file to do it, and leaves a checkout that is
+# deletes a file with local changes to do it, and leaves a checkout that is
 # mid-operation, ahead or on another branch alone.
 #
 # Incident: a primary checkout sat seven commits behind for hours because
@@ -219,7 +219,7 @@ printf 'notes.txt\nscratch-dir/a.txt\n' >>"$primary/.git/info/exclude"
 # changes: an edited file that is also partly staged, a directory that
 # replaced the file, a file that replaced a tracked directory, and a private
 # file kept where a deletion is staged. All of them stay untouched. A file
-# deleted locally is restored, as any fast-forward would. A staged version
+# deleted locally, staged or not, stays deleted and is reported. A staged version
 # that differs from the file on disk exists only in the index, so it is
 # saved in a ref. The private files stay out of the object store and out of
 # reach of "git add". Drafts the commit does not touch stay, one still
@@ -270,8 +270,8 @@ index_before=$(git -C "$primary" ls-files --stage | sha1sum)
 git -C "$primary" fetch --quiet # --dry-run never contacts the remote itself
 sync --dry-run "$primary"
 [[ $status -eq 0 ]] || fail "dry-run exited $status: $output"
-grep -q '^PLANNED	.*keep 8 local path(s) in place$' <<<"$output" || fail "dry-run did not plan what to keep: $output"
-[[ $(grep -c '^  would keep ' <<<"$output") -eq 8 ]] || fail 'dry-run did not list the kept paths'
+grep -q '^PLANNED	.*keep 8 local path(s) in place; leave 2 local deletion(s)$' <<<"$output" || fail "dry-run did not plan what to keep: $output"
+[[ $(grep -c '^  would keep ' <<<"$output") -eq 10 ]] || fail 'dry-run did not list the kept paths'
 grep -q '^  would save the staged version of file.txt in a ref$' <<<"$output" || fail 'dry-run did not plan the staged save'
 [[ $(snapshot) == "$before" && $(git -C "$primary" ls-files --stage | sha1sum) == "$index_before" ]] ||
   fail 'dry-run changed the checkout'
@@ -279,15 +279,18 @@ grep -q '^  would save the staged version of file.txt in a ref$' <<<"$output" ||
 
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "files in the way left the primary behind: $output"
-grep -q '^UPDATED	.*kept 8 local path(s) in place; staged versions saved in refs/primary-sync/' <<<"$output" ||
+grep -q '^UPDATED	.*kept 8 local path(s) in place; left 2 local deletion(s); staged versions saved in refs/primary-sync/' <<<"$output" ||
   fail "kept paths and the saved ref were not reported: $output"
-[[ $(grep -c '^  kept ' <<<"$output") -eq 8 ]] || fail "kept paths were not listed: $output"
+[[ $(grep -c '^  kept ' <<<"$output") -eq 10 ]] || fail "kept paths were not listed: $output"
+for deleted in doomed.txt 'Draft \[1\].md'; do
+  grep -q "^  kept $deleted (deleted locally; it stays deleted)$" <<<"$output" || fail "local deletion of $deleted was not reported: $output"
+done
 for kept in added-two.txt scratch-dir/c.txt local.env 'config\[dev\].json' file.txt swapped was-dir uncached.cfg; do
   grep -q "^  kept $kept (" <<<"$output" || fail "$kept was not reported as kept: $output"
 done
 after=$(snapshot)
-[[ $(grep -v '^\./doomed\.txt ' <<<"$after") == "$before" ]] || fail "the sync changed local files: $(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
-cmp -s "$primary/doomed.txt" "$publisher/doomed.txt" || fail 'a locally deleted file was not restored'
+[[ $after == "$before" ]] || fail "the sync changed local files: $(diff <(printf '%s\n' "$before") <(printf '%s\n' "$after"))"
+[[ ! -e $primary/doomed.txt && ! -e "$primary/Draft [1].md" ]] || fail 'a locally deleted file came back'
 [[ $(git -C "$primary" diff --cached --name-only) == 'Draft 1.md' ]] ||
   fail "only the unrelated staged draft should differ from HEAD in the index: $(git -C "$primary" diff --cached --name-status)"
 [[ $(stat -c %a "$primary/local.env") == 600 && $(stat -c %a "$primary/uncached.cfg") == 600 ]] || fail 'a private file lost its mode'
@@ -538,8 +541,13 @@ printf 'private/extra.local\n' >>"$sparse/.git/info/exclude"
 printf 'secret3\n' >"$sparse/private/extra.local"
 printf 'template\n' >"$publisher/private/extra.local"
 git -C "$publisher" add -f private/extra.local
+# The same update changes a file outside the sparse checkout. Its absence is
+# by design, not a local deletion.
+printf 'v9\n' >>"$publisher/was-dir/deep/leaf"
 publish track-extra
 sync "$sparse"
+grep -q 'deleted locally' <<<"$output" && fail "a file outside the sparse checkout was reported as deleted locally: $output"
+[[ ! -e $sparse/was-dir ]] || fail 'a file outside the sparse checkout was written'
 [[ $status -eq 0 && $(git -C "$sparse" rev-parse HEAD) == $(git -C "$publisher" rev-parse HEAD) ]] ||
   fail "sparse checkout was left behind: $status $output"
 [[ $(cat "$sparse/private/extra.local") == secret3 ]] || fail 'private file in a sparse checkout was changed'
@@ -550,11 +558,38 @@ git -C "$sparse" diff --cached --quiet || fail 'git add -A staged a private file
 rm -rf "$sparse"
 sync "$primary"
 
+# A private file stays out of reach of "git add" through the whole life of a
+# template: upstream stops ignoring the path and tracks a template there,
+# then deletes the template again. The private file is untracked at the
+# end, and still ignored.
+printf 'local2.env\n' >>"$publisher/.gitignore"
+publish ignore-local2
+sync "$primary"
+printf 'secret4\n' >"$primary/local2.env"
+sed -i '/^local2\.env$/d' "$publisher/.gitignore"
+printf 'template\n' >"$publisher/local2.env"
+publish track-local2
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream && [[ -z $(git -C "$primary" add -A --dry-run) ]] ||
+  fail "a private file was exposed when its path became tracked: $status $output"
+git -C "$publisher" rm --quiet local2.env
+publish delete-local2
+sync "$primary"
+[[ $status -eq 0 ]] && at_upstream || fail "a deleted template over a private file left the primary behind: $status $output"
+[[ $(cat "$primary/local2.env") == secret4 ]] || fail 'the private file was changed when its template was deleted'
+grep -q '^  kept local2.env (deleted by the update; it stays, untracked)$' <<<"$output" || fail "the private file was not reported: $output"
+[[ -z $(git -C "$primary" add -A --dry-run) && -z $(git -C "$primary" status --porcelain=v1) ]] ||
+  fail "a private file is visible to git add after its template was deleted: $(git -C "$primary" status --short)"
+rm "$primary/local2.env"
+
 # Git can fail half-way through its checkout: here a required filter fails
 # on the second of two incoming files, after Git replaced the first. HEAD
 # has not moved, so the files Git touched are put back and the checkout is
 # as it was, with nothing missing.
 printf 'tracked\n' >"$publisher/z-fail.txt"
+printf 'tracked\n' >"$publisher/becomes-dir"
+mkdir "$publisher/becomes-file" && printf 'tracked\n' >"$publisher/becomes-file/inner"
+mkdir "$publisher/nested" && printf 'tracked\n' >"$publisher/nested/leaf"
 publish filter-target
 sync "$primary"
 git -C "$primary" config filter.bad.smudge false
@@ -563,6 +598,12 @@ git -C "$primary" config filter.bad.required true
 printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
 printf 'v3\n' >>"$publisher/a-slow.txt"
 printf 'v3\n' >>"$publisher/z-fail.txt"
+printf 'v3\n' >>"$publisher/nested/leaf"
+# The same update turns a file into a directory and a directory into a file,
+# so undoing it has to clear what Git put in their places first.
+git -C "$publisher" rm -r --quiet becomes-dir becomes-file
+mkdir "$publisher/becomes-dir" && printf 'incoming\n' >"$publisher/becomes-dir/inner"
+printf 'incoming\n' >"$publisher/becomes-file"
 publish filter-fails
 partial_head=$(git -C "$primary" rev-parse HEAD)
 before=$(snapshot)
@@ -574,6 +615,73 @@ sync "$primary"
   fail "a failed checkout left files replaced or missing: $(git -C "$primary" status --short)"
 [[ $(snapshot) == "$before" ]] || fail 'a failed checkout did not put the same files back'
 [[ -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside || fail "a failed checkout left the primary dirty: $(git -C "$primary" status --short)"
+
+# While that checkout is failing, someone saves a file Git has just replaced,
+# with line endings Git would store as the incoming version. The bytes
+# differ from what Git checks out, so the save is theirs and stays.
+cat >"$test_root/smudge-bad" <<SMUDGE
+#!/usr/bin/env bash
+cat >/dev/null
+if [[ -e $test_root/crlf-save ]]; then
+  rm "$test_root/crlf-save"
+  cp "$test_root/crlf-version" "$primary/a-slow.txt"
+fi
+if [[ -e $test_root/chmod-save ]]; then
+  rm "$test_root/chmod-save"
+  chmod +x "$primary/a-slow.txt"
+fi
+if [[ -e $test_root/swap-parent ]]; then
+  rm "$test_root/swap-parent"
+  mv "$primary/nested" "$test_root/nested-moved"
+  ln -s "$test_root/outside" "$primary/nested"
+fi
+exit 1
+SMUDGE
+chmod +x "$test_root/smudge-bad"
+git -C "$primary" config filter.bad.smudge "$test_root/smudge-bad"
+printf 'z-fail.txt filter=bad\na-slow.txt text\n' >"$primary/.git/info/attributes"
+sed 's/$/\r/' "$publisher/a-slow.txt" >"$test_root/crlf-version"
+: >"$test_root/crlf-save"
+sync "$primary"
+[[ ! -e $test_root/crlf-save ]] || fail 'line-ending save fixture did not fire'
+[[ $status -eq 1 && $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail "a failing filter was not reported: $status $output"
+cmp -s "$primary/a-slow.txt" "$test_root/crlf-version" ||
+  fail "a save made during a failed checkout was lost: $(od -c "$primary/a-slow.txt" 2>&1 | head -3)"
+no_aside || fail "undoing a failed checkout left files behind: $(find "$primary/.git/primary-sync")"
+git -C "$primary" restore a-slow.txt
+printf 'z-fail.txt filter=bad\n' >"$primary/.git/info/attributes"
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the line-ending case left the primary dirty: $(git -C "$primary" status --short)"
+
+# The same for a change of the executable bit alone: the bytes are what Git
+# wrote, the mode is not.
+: >"$test_root/chmod-save"
+sync "$primary"
+[[ ! -e $test_root/chmod-save ]] || fail 'mode-change fixture did not fire'
+[[ $status -eq 1 && $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail "a failing filter was not reported: $status $output"
+[[ -x $primary/a-slow.txt ]] && cmp -s "$primary/a-slow.txt" "$publisher/a-slow.txt" ||
+  fail "a mode change made during a failed checkout was lost: $(ls -l "$primary/a-slow.txt" 2>&1)"
+no_aside || fail "undoing a failed checkout left files behind: $(find "$primary/.git/primary-sync")"
+chmod -x "$primary/a-slow.txt"
+git -C "$primary" restore a-slow.txt
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the mode-change case left the primary dirty: $(git -C "$primary" status --short)"
+
+# While it is failing, a directory of a file Git has just replaced becomes a
+# symlink that leads out of the checkout. Nothing is removed or written
+# through it: the file's earlier version is kept aside and reported.
+mkdir -p "$test_root/outside/leaf/deep"
+: >"$test_root/swap-parent"
+sync "$primary"
+[[ ! -e $test_root/swap-parent ]] || fail 'parent-swap fixture did not fire'
+[[ $status -eq 1 && $(git -C "$primary" rev-parse HEAD) == "$partial_head" ]] || fail "a failing filter was not reported: $status $output"
+[[ -d $test_root/outside/leaf/deep ]] || fail 'undoing a failed checkout removed directories outside the checkout'
+[[ -z $(find "$test_root/outside" -type f) ]] || fail 'undoing a failed checkout wrote outside the checkout'
+blocked=$(sed -n 's/^  moved nested\/leaf -> \(.*\) (its directory was replaced during the sync)$/\1/p' <<<"$output")
+[[ -n $blocked && $(cat "$blocked") == tracked ]] || fail "the file's earlier version was not kept aside and reported: $output"
+rm "$primary/nested"
+mv "$test_root/nested-moved" "$primary/nested"
+git -C "$primary" restore nested/leaf
+rm -rf "$primary/.git/primary-sync" "$test_root/outside"
+[[ -z $(git -C "$primary" status --porcelain=v1) ]] || fail "the parent-swap case left the primary dirty: $(git -C "$primary" status --short)"
 rm "$primary/.git/info/attributes"
 git -C "$primary" config --remove-section filter.bad
 sync "$primary"
@@ -731,6 +839,39 @@ output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || statu
 git -C "$primary" restore file.txt
 git -C "$primary" switch --quiet main
 rm "$test_root/shim/git"
+
+# The same switch landing later, after the sync has prepared the checkout
+# and just before Git would merge: the sync stops and leaves nothing of its
+# own behind. The second time the checkout moves to a branch that already
+# holds the incoming files, which are that branch's and stay as they are.
+git -C "$primary" branch --quiet --no-track ahead
+for late_branch in topic ahead; do
+  sync "$primary"
+  advance_remote "switch-late-$late_branch"
+  cat >"$test_root/shim/cp" <<SHIM
+#!/usr/bin/env bash
+$(command -v cp) "\$@" || exit
+if [[ -e $test_root/switch-late && " \$* " == *" -Pl "* ]]; then
+  rm "$test_root/switch-late"
+  [[ $late_branch != ahead ]] || $(command -v git) -C "$primary" branch --quiet --force ahead origin/main
+  $(command -v git) -C "$primary" switch --quiet $late_branch
+fi
+SHIM
+  chmod +x "$test_root/shim/cp"
+  : >"$test_root/switch-late"
+  status=0
+  output=$(PATH="$test_root/shim:$PATH" bash "$sync_bin" "$primary" 2>&1) || status=$?
+  rm "$test_root/shim/cp"
+  [[ ! -e $test_root/switch-late ]] || fail 'late branch-switch fixture did not fire'
+  [[ $status -eq 1 ]] && grep -q '^FAILED	.*the checkout changed branch or commit during the sync' <<<"$output" ||
+    fail "a branch switched just before the merge was not reported: $status $output"
+  [[ $(git -C "$primary" symbolic-ref --short HEAD) == "$late_branch" && -z $(git -C "$primary" status --porcelain=v1) ]] && no_aside ||
+    fail "a sync stopped before the merge left something behind on $late_branch: $(git -C "$primary" status --short; find "$primary/.git/primary-sync" 2>/dev/null)"
+  [[ $late_branch != ahead ]] || cmp -s "$primary/file.txt" "$publisher/file.txt" ||
+    fail 'a sync stopped before the merge replaced a file of the branch the checkout moved to'
+  git -C "$primary" switch --quiet main
+done
+git -C "$primary" branch --quiet -D ahead
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it was back on main: $output"
 
@@ -804,6 +945,18 @@ sync "$primary"
   fail "non-default branch was not skipped: $status $output"
 [[ $(git -C "$primary" rev-parse HEAD) == "$feature_head" ]] || fail 'non-default branch moved'
 git -C "$primary" switch --quiet main
+
+# So is one on a differently named local branch that tracks the remote
+# default branch: it is not the base branch, and it is not advanced.
+advance_remote tracking-branch
+git -C "$primary" switch --quiet -c review-preview --track origin/main
+preview_head=$(git -C "$primary" rev-parse HEAD)
+sync "$primary"
+[[ $status -eq 3 ]] && grep -q 'current branch is not origin default (main)' <<<"$output" ||
+  fail "a branch that only tracks the default branch was not skipped: $status $output"
+[[ $(git -C "$primary" rev-parse HEAD) == "$preview_head" ]] || fail 'a branch that only tracks the default branch moved'
+git -C "$primary" switch --quiet main
+git -C "$primary" branch --quiet -D review-preview
 sync "$primary"
 [[ $status -eq 0 ]] && at_upstream || fail "primary did not fast-forward once it was back on main: $output"
 
