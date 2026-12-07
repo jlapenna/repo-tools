@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.23.0](https://github.com/jlapenna/repo-tools/compare/v4.22.1...v4.23.0) (2026-12-07)
+
+
+### Features
+
+* **sync-primary:** report the installed release with --version ([#375](https://github.com/jlapenna/repo-tools/issues/375)) ([74c1544](https://github.com/jlapenna/repo-tools/commit/74c1544487ed5f2344d69f5cef84a601068a3764))
+
 ## [4.22.1](https://github.com/jlapenna/repo-tools/compare/v4.22.0...v4.22.1) (2026-12-07)
 
 
