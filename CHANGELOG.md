@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.2](https://github.com/jlapenna/repo-tools/compare/v4.25.1...v4.25.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **service-repo:** a running pass is stale only past its own deadline ([#387](https://github.com/jlapenna/repo-tools/issues/387)) ([7474393](https://github.com/jlapenna/repo-tools/commit/74743930cd0c3382c7ee9e4c95ce2d7c7c5dfdd0))
+
 ## [4.25.1](https://github.com/jlapenna/repo-tools/compare/v4.25.0...v4.25.1) (2026-12-08)
 
 
