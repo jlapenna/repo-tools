@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.24.0](https://github.com/jlapenna/repo-tools/compare/v4.23.1...v4.24.0) (2026-12-08)
+
+
+### Features
+
+* **service-repo:** one status contract for every service ([#381](https://github.com/jlapenna/repo-tools/issues/381)) ([8bb0e1b](https://github.com/jlapenna/repo-tools/commit/8bb0e1b93e1d910a88d3c45e82b422af9ed7ee59))
+
+
+### Continuous Integration
+
+* check the pull request title only ([#371](https://github.com/jlapenna/repo-tools/issues/371)) ([38ca0c5](https://github.com/jlapenna/repo-tools/commit/38ca0c590fb0dc28d5f265857fa1fb8ce6dcf59c))
+
 ## [4.23.1](https://github.com/jlapenna/repo-tools/compare/v4.23.0...v4.23.1) (2026-12-07)
 
 
