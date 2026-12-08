@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.1](https://github.com/jlapenna/repo-tools/compare/v4.25.0...v4.25.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **service-repo:** status outcomes for never-run scopes and refused requests ([#385](https://github.com/jlapenna/repo-tools/issues/385)) ([867bb7b](https://github.com/jlapenna/repo-tools/commit/867bb7b3af18719f2c69111f435abd273d08e30f))
+
 ## [4.25.0](https://github.com/jlapenna/repo-tools/compare/v4.24.0...v4.25.0) (2026-12-08)
 
 
