@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.3](https://github.com/jlapenna/repo-tools/compare/v4.25.2...v4.25.3) (2026-12-08)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies to v8.75.0 ([#389](https://github.com/jlapenna/repo-tools/issues/389)) ([e2afa71](https://github.com/jlapenna/repo-tools/commit/e2afa71c525622f5e842c5e26688385ee304d6e6))
+
 ## [4.25.2](https://github.com/jlapenna/repo-tools/compare/v4.25.1...v4.25.2) (2026-12-08)
 
 
