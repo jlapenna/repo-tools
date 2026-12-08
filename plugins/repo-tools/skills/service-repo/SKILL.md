@@ -69,6 +69,11 @@ covers, or per-repo copies of a shared workflow.
      upstream session, another service), each with `name`, `ok` and `reason`.
      `work` lists each scheduled or on-demand scope with the shared outcomes
      in item 5; `last_success` and `expected_interval_seconds` may be `null`.
+     A scope that has never run is listed with `outcome: null`, not left
+     out, so the list of scopes does not change over a process's life. An
+     outcome is `failed` only when the service could not do the work; a
+     request it refused as invalid (bad input, a missing field) is the
+     caller's error and leaves the outcome as it was.
      Both are `[]` when there is nothing to list.
    - Timestamps are RFC 3339 UTC strings. Building the answer makes no
      upstream call and has no side effect: report the last known state.
