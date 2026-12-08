@@ -35,6 +35,45 @@ covers, or per-repo copies of a shared workflow.
    Homelab accepts a deploy only when that commit matches the image. Serve
    Prometheus `/metrics` (with a `build_info{commit}` series) and follow
    Homelab's [service observability contract](https://github.com/jlapenna/homelab/blob/main/docs/observability.md#service-observability-contract).
+
+   **Status.** `GET /api/status` (behind the bearer) answers 200 whenever the
+   process can answer, and always carries these top-level fields. A service
+   may add its own fields beside them; never rename or remove these.
+
+   ```json
+   {
+     "service": "labels",
+     "commit": "<full sha, same as /healthz>",
+     "ok": false,
+     "state": "degraded",
+     "reason": "Printer not connected",
+     "checked_at": "2026-12-08T01:02:03Z",
+     "dependencies": [
+       {"name": "printer", "ok": false, "reason": "Printer not connected"}
+     ],
+     "work": [
+       {"scope": "sync", "outcome": "success",
+        "last_success": "2026-12-07T09:00:00Z",
+        "expected_interval_seconds": 86400}
+     ]
+   }
+   ```
+
+   - `state` is one of `ok`, `degraded`, `reauth_required`. It is
+     `reauth_required` when an upstream sign-in the service owns needs
+     renewing, else `degraded` when any dependency is not ok or any work
+     scope's outcome is `failed` or its last success is older than twice its
+     expected interval, else `ok`. `ok` is `state == "ok"`.
+   - `reason` is one plain sentence naming the first problem, or `null`.
+   - `dependencies` lists what the service needs beyond itself (a device, an
+     upstream session, another service), each with `name`, `ok` and `reason`.
+     `work` lists each scheduled or on-demand scope with the shared outcomes
+     in item 5; `last_success` and `expected_interval_seconds` may be `null`.
+     Both are `[]` when there is nothing to list.
+   - Timestamps are RFC 3339 UTC strings. Building the answer makes no
+     upstream call and has no side effect: report the last known state.
+   - Cover the field set with a test in the service's own suite.
+
 3. **API and network.** Listen on loopback by default; Caddy fronts it. Put a
    bearer token on `/api/`, read from the environment or a mounted file that
    Homelab renders from its vault. Never call `secrets get` at runtime, never
