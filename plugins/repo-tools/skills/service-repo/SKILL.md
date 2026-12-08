@@ -74,6 +74,9 @@ covers, or per-repo copies of a shared workflow.
      outcome is `failed` only when the service could not do the work; a
      request it refused as invalid (bad input, a missing field) is the
      caller's error and leaves the outcome as it was.
+     While a scope's pass is running (`in_progress`) and the service knows
+     when it started, the scope is stale only once that pass has run longer
+     than its own deadline, not by its last success.
      Both are `[]` when there is nothing to list.
    - Timestamps are RFC 3339 UTC strings. Building the answer makes no
      upstream call and has no side effect: report the last known state.
