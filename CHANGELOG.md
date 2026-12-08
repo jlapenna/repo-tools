@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.25.0](https://github.com/jlapenna/repo-tools/compare/v4.24.0...v4.25.0) (2026-12-08)
+
+
+### Features
+
+* **service-repo:** MCP services serve the status route too ([#383](https://github.com/jlapenna/repo-tools/issues/383)) ([99972ac](https://github.com/jlapenna/repo-tools/commit/99972ac3d96eaeb2e8480063e953ab98156ba1bd))
+
 ## [4.24.0](https://github.com/jlapenna/repo-tools/compare/v4.23.1...v4.24.0) (2026-12-08)
 
 
