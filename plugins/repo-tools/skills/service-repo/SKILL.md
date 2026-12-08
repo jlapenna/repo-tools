@@ -72,6 +72,10 @@ covers, or per-repo copies of a shared workflow.
      Both are `[]` when there is nothing to list.
    - Timestamps are RFC 3339 UTC strings. Building the answer makes no
      upstream call and has no side effect: report the last known state.
+   - A service whose agent interface is MCP serves this route too, as plain
+     HTTP beside its MCP endpoint and behind the same bearer. Status is how
+     a probe or an agent that is not an MCP client learns whether the
+     service can do its job.
    - Cover the field set with a test in the service's own suite.
 
 3. **API and network.** Listen on loopback by default; Caddy fronts it. Put a
