@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.2](https://github.com/jlapenna/repo-tools/compare/v4.26.1...v4.26.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **service-repo:** paid inference is act; a forwarded call takes the downstream class ([#395](https://github.com/jlapenna/repo-tools/issues/395)) ([5c61b50](https://github.com/jlapenna/repo-tools/commit/5c61b503f9d36ac8c9ea358b5f3f479f948c99a7))
+
 ## [4.26.1](https://github.com/jlapenna/repo-tools/compare/v4.26.0...v4.26.1) (2026-12-09)
 
 
