@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.3](https://github.com/jlapenna/repo-tools/compare/v4.26.2...v4.26.3) (2026-12-09)
+
+
+### Documentation
+
+* **service-repo:** client skills call personal services with pservice ([#397](https://github.com/jlapenna/repo-tools/issues/397)) ([2da638a](https://github.com/jlapenna/repo-tools/commit/2da638ac011655488f3949614572c62a20fac2a2))
+
 ## [4.26.2](https://github.com/jlapenna/repo-tools/compare/v4.26.1...v4.26.2) (2026-12-09)
 
 
