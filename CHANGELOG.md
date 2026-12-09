@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.0](https://github.com/jlapenna/repo-tools/compare/v4.25.3...v4.26.0) (2026-12-09)
+
+
+### Features
+
+* **service-repo:** route document with side-effect classes; client skill in the service repo ([#391](https://github.com/jlapenna/repo-tools/issues/391)) ([7c78f29](https://github.com/jlapenna/repo-tools/commit/7c78f29180a089248e79dd6d7bfa97e339319922))
+
 ## [4.25.3](https://github.com/jlapenna/repo-tools/compare/v4.25.2...v4.25.3) (2026-12-08)
 
 
