@@ -103,21 +103,24 @@ covers, or per-repo copies of a shared workflow.
 
    | Class | Meaning | Examples |
    |---|---|---|
-   | `read` | Changes nothing outside the service's own caches | history, lookup, status, preview |
-   | `act` | Acts as Joe toward another person or account | send a text, bid, buy, publish |
+   | `read` | Leaves durable state unchanged, apart from caches of upstream data | history, lookup, status, preview, a fetch-only sync |
+   | `write` | Changes only the service's own stored state | save a setting or template, record a review decision |
+   | `act` | Acts as Joe toward another person or account | send a text, bid, buy, publish, sign in |
    | `physical` | Moves or consumes something in the real world | print, upload to a device, queue or start a print |
 
-   - A route that only changes the service's own state (a sync, a setting,
-     a review decision) is `act` when the change reaches an outside account
-     and `read` otherwise; say which in the operation's `description`.
+   - Choose the highest class a call can reach, in the order above. When
+     unsure between two, take the higher and say why in the operation's
+     `description`.
    - A test in the service's suite asserts that every route the router
      handles is in the document with a class, and that the document lists
      nothing the router lacks.
    - A service whose agent interface is MCP documents only its plain HTTP
      routes here, and marks every MCP tool with the standard tool
-     annotations instead: `readOnlyHint: true` for `read`, and
-     `destructiveHint: true` for `act` and `physical`, with the class named
-     in the tool's description. The same kind of test covers the tool list.
+     annotations instead: `readOnlyHint: true` only for `read`;
+     `readOnlyHint: false` for the rest, with `destructiveHint: true` for
+     `act`, `physical` and any `write` that deletes or overwrites. Name the
+     class in the tool's description. The same kind of test covers the tool
+     list.
    - The class is documentation that an edge policy or a generated client
      may enforce later. Do not add enforcement in the service for it.
 
