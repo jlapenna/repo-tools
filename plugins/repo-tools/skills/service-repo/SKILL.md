@@ -105,12 +105,15 @@ covers, or per-repo copies of a shared workflow.
    |---|---|---|
    | `read` | Leaves durable state unchanged, apart from caches of upstream data | history, lookup, status, preview, a fetch-only sync |
    | `write` | Changes only the service's own stored state | save a setting or template, record a review decision |
-   | `act` | Acts as Joe toward another person or account | send a text, bid, buy, publish, sign in |
+   | `act` | Acts as Joe toward another person or account, or spends money | send a text, bid, buy, publish, sign in, run paid model inference on request |
    | `physical` | Moves or consumes something in the real world | print, upload to a device, queue or start a print |
 
    - Choose the highest class a call can reach, in the order above. When
      unsure between two, take the higher and say why in the operation's
      `description`.
+   - Class a call by everything it can reach, including a fallback path
+     and what a service it calls does on its behalf: a tool that forwards
+     to another service takes that service's class for the forwarded route.
    - A test in the service's suite asserts that every route the router
      handles is in the document with a class, and that the document lists
      nothing the router lacks.
