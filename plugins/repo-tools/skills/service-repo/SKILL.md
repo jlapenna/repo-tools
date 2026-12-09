@@ -130,7 +130,12 @@ covers, or per-repo copies of a shared workflow.
    **Client skill.** The skill agents load to use the service lives in the
    service's repository at `skills/<skill-name>/` (`SKILL.md` plus any
    `scripts/`), beside the routes it describes, and changes in the same pull
-   request as they do. Homegit installs it on workstations from the
+   request as they do. Agents call personal services with `pservice`
+   ([jlapenna/personal-services](https://github.com/jlapenna/personal-services)),
+   which reads the registry and this route document at run time and requires
+   `--confirm` for `act` and `physical` operations; the skill shows the
+   `pservice` command for each use and keeps its scripts for domain logic
+   (building a request body, checking a file), not HTTP plumbing. Homegit installs it on workstations from the
    repository's `main` with a `git-repo` external and a symlink under
    `~/.agents/skills/`; do not keep a second copy in homegit, Homelab or
    another repository.
