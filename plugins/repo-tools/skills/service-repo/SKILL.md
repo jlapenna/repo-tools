@@ -96,6 +96,42 @@ covers, or per-repo copies of a shared workflow.
    (`secrets get <SERVICE>_API_TOKEN`, a copy of the vault value) read inside
    the client process. Never SSH to the host, run a CLI inside the container,
    or drop files into its state folder; add an endpoint instead.
+   **Route document.** `GET /api/openapi.json` (behind the bearer) serves an
+   OpenAPI 3.1 document, kept as a file in the repository, that lists every
+   route the service answers under `/api/`. Each operation carries
+   `x-side-effect`, one of:
+
+   | Class | Meaning | Examples |
+   |---|---|---|
+   | `read` | Leaves durable state unchanged, apart from caches of upstream data | history, lookup, status, preview, a fetch-only sync |
+   | `write` | Changes only the service's own stored state | save a setting or template, record a review decision |
+   | `act` | Acts as Joe toward another person or account | send a text, bid, buy, publish, sign in |
+   | `physical` | Moves or consumes something in the real world | print, upload to a device, queue or start a print |
+
+   - Choose the highest class a call can reach, in the order above. When
+     unsure between two, take the higher and say why in the operation's
+     `description`.
+   - A test in the service's suite asserts that every route the router
+     handles is in the document with a class, and that the document lists
+     nothing the router lacks.
+   - A service whose agent interface is MCP documents only its plain HTTP
+     routes here, and marks every MCP tool with the standard tool
+     annotations instead: `readOnlyHint: true` only for `read`;
+     `readOnlyHint: false` for the rest, with `destructiveHint: true` for
+     `act`, `physical` and any `write` that deletes or overwrites. Name the
+     class in the tool's description. The same kind of test covers the tool
+     list.
+   - The class is documentation that an edge policy or a generated client
+     may enforce later. Do not add enforcement in the service for it.
+
+   **Client skill.** The skill agents load to use the service lives in the
+   service's repository at `skills/<skill-name>/` (`SKILL.md` plus any
+   `scripts/`), beside the routes it describes, and changes in the same pull
+   request as they do. Homegit installs it on workstations from the
+   repository's `main` with a `git-repo` external and a symlink under
+   `~/.agents/skills/`; do not keep a second copy in homegit, Homelab or
+   another repository.
+
 5. **Scheduled work runs in the app**, not in host timers or cron, with
    `POST /api/sync` for an on-demand run. Report each scope with the shared
    outcomes `success`, `reauth_required`, `failed`, `in_progress`, plus a
