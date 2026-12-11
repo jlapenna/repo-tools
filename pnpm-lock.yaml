@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@agentclientprotocol/sdk':
-        specifier: 2.13.2
-        version: 2.13.2(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
+        specifier: 2.14.0
+        version: 2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)
       '@modelcontextprotocol/server':
         specifier: 2.5.0
         version: 2.5.0
@@ -51,8 +51,8 @@ importers:
 
 packages:
 
-  '@agentclientprotocol/sdk@2.13.2':
-    resolution: {integrity: sha512-In+QiV+B2u5O4vC1TVTxRojsy+aFI8wdFJOUC7x9n2MdUzpRv6G2mR1O8kxAYhoIChVyTrrfTbi/cCcumWgqSQ==}
+  '@agentclientprotocol/sdk@2.14.0':
+    resolution: {integrity: sha512-gIfxCVWL2utf8I84YBmQZN69QodUSrgAyaU2rWyd2eNQ+ZXQbue/hPGIAPye4x3zJ4RwAjJpe9qdaRg59xhjyg==}
     peerDependencies:
       '@modelcontextprotocol/server': ^2.4.0
       zod: ^3.25.76 || ^4.0.0
@@ -1434,7 +1434,7 @@ packages:
 
 snapshots:
 
-  '@agentclientprotocol/sdk@2.13.2(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
+  '@agentclientprotocol/sdk@2.14.0(@modelcontextprotocol/server@2.5.0)(zod@4.6.7)':
     dependencies:
       zod: 4.6.7
     optionalDependencies:
