@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.6](https://github.com/jlapenna/repo-tools/compare/v4.26.5...v4.26.6) (2026-12-12)
+
+
+### Miscellaneous Chores
+
+* **deps:** update pnpm to v11.29.1 ([#403](https://github.com/jlapenna/repo-tools/issues/403)) ([099a277](https://github.com/jlapenna/repo-tools/commit/099a277765a76a7ed24155b8c33dfe9c3c1c4bdd))
+
 ## [4.26.5](https://github.com/jlapenna/repo-tools/compare/v4.26.4...v4.26.5) (2026-12-11)
 
 
