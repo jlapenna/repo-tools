@@ -4,10 +4,10 @@
   "private": false,
   "description": "General repository-management commands for worktree safety and CI monitoring.",
   "license": "MIT",
-  "packageManager": "pnpm@11.29.0",
+  "packageManager": "pnpm@11.29.1",
   "engines": {
     "node": ">=24.22.1 <25 || >=26.12.1 <27",
-    "pnpm": "11.29.0"
+    "pnpm": "11.29.1"
   },
   "bin": {
     "repo-docs": "bin/docs.mjs",
