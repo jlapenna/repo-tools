@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.7](https://github.com/jlapenna/repo-tools/compare/v4.26.6...v4.26.7) (2026-12-13)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#405](https://github.com/jlapenna/repo-tools/issues/405)) ([5a786f4](https://github.com/jlapenna/repo-tools/commit/5a786f4050dc7c00d0f86515c54613a635ab6395))
+
 ## [4.26.6](https://github.com/jlapenna/repo-tools/compare/v4.26.5...v4.26.6) (2026-12-12)
 
 
