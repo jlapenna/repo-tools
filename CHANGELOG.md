@@ -1,5 +1,17 @@
 # Changelog
 
+## [4.26.8](https://github.com/jlapenna/repo-tools/compare/v4.26.7...v4.26.8) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies to v8.76.0 ([#408](https://github.com/jlapenna/repo-tools/issues/408)) ([70290e7](https://github.com/jlapenna/repo-tools/commit/70290e7ca3c91bdc947b1c7b32d87636cfbea95d))
+
+
+### Miscellaneous Chores
+
+* **deps:** lock file maintenance ([#407](https://github.com/jlapenna/repo-tools/issues/407)) ([bd87872](https://github.com/jlapenna/repo-tools/commit/bd87872054e03a3a0a21182c50d404fa9ff156b6))
+
 ## [4.26.7](https://github.com/jlapenna/repo-tools/compare/v4.26.6...v4.26.7) (2026-12-13)
 
 
