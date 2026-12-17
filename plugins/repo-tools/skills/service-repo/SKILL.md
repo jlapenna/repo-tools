@@ -155,7 +155,16 @@ covers, or per-repo copies of a shared workflow.
    service's CI commands and required check names in the repository. Make
    shared edits in service-template and let Renovate deliver them to each
    consumer. If a Copier-managed file drifts, restore the generated content
-   from the revision pinned in `.copier-answers.yml`. The service's
+   from the revision pinned in `.copier-answers.yml`.
+   A private repository never builds an image on a GitHub-hosted runner, where
+   the minutes are billed. Its pull-request image check runs on its
+   `<repo>-image-ci`
+   [Homelab lane](https://github.com/jlapenna/homelab/blob/main/docs/k3s.md#image-check-lanes)
+   through service-template's
+   [`check-image` action](https://github.com/jlapenna/service-template#image-checks),
+   with the smoke test as a script that runs inside the built image. That lane
+   has BuildKit and no Docker daemon, so workflows use neither `docker build`
+   nor `docker run`. The service's
    `publish.yml` uses the shared publisher after successful CI on `main`,
    on the repo's own `<repo>-publish` lane. The publisher calls
    `/etc/homelab-runner-hooks/service-image-publisher.sh --image <ns>/<name>`
