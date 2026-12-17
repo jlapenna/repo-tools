@@ -1,5 +1,12 @@
 # Changelog
 
+## [4.26.9](https://github.com/jlapenna/repo-tools/compare/v4.26.8...v4.26.9) (2026-12-17)
+
+
+### Bug Fixes
+
+* **service-repo:** run private image checks on Homelab lanes ([#410](https://github.com/jlapenna/repo-tools/issues/410)) ([2f5948f](https://github.com/jlapenna/repo-tools/commit/2f5948f990186014f735c5f850eca0a08a828522))
+
 ## [4.26.8](https://github.com/jlapenna/repo-tools/compare/v4.26.7...v4.26.8) (2026-12-16)
 
 
