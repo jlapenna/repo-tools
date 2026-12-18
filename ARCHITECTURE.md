@@ -56,9 +56,9 @@ repository configure its own workers. Published tools must not contain:
 
 Waiting is the one place the tools use Agent LCARS directly: `repo-watch-prs`,
 `github-ci-monitor` and `land-pr` subscribe the calling session to LCARS
-events with the `lcars` CLI. Every such use falls back to plain GitHub CLI
-polling and says so when the CLI, the host's delivery agent or a live
-session is missing, so the tools still work outside the fleet.
+events with the `lcars` CLI. None of them polls. When the CLI, the host's
+delivery agent or a live session is missing, they say so and the skill falls
+back to GitHub CLI's own `gh pr checks --watch` and `gh run watch`.
 
 Agent LCARS may invoke these tools, while Homelab and application repositories
 may consume them. Those systems own their local authorization and operational

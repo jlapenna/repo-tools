@@ -6,8 +6,8 @@ description: Wait for GitHub Actions runs and pull requests (reviews, checks, au
 # GitHub CI Monitor
 
 Wait on GitHub by subscribing this session to LCARS events, then end the turn.
-Fall back to GitHub CLI watchers and the bundled auto-merge watcher only under
-the rules below. Do not add polling loops or repository-local watcher copies.
+Fall back to GitHub CLI's own watchers only under the rules below. Do not add
+polling loops or repository-local watcher copies.
 
 ## Wait with an LCARS subscription
 
@@ -160,19 +160,19 @@ two directories above this `SKILL.md`. An npm installation also exposes
 install.
 
 ```bash
-bash "$REPO_TOOLS_PLUGIN_ROOT/scripts/repo-watch-prs.sh" [--poll] [--strict] [--interval <seconds>] [--repo <owner/name>] <pr> [<pr>...]
+bash "$REPO_TOOLS_PLUGIN_ROOT/scripts/repo-watch-prs.sh" [--strict] [--repo <owner/name>] <pr> [<pr>...]
 ```
 
 It reads each PR once and reports any verdict below at once. For the PRs
 still waiting it runs `lcars session subscribe github:pr:<owner>/<repo>#<pr>
---until merged`, prints `VERDICT SUBSCRIBED <prs>` and exits 0: end your turn
-and handle notices as above. When subscribing fails it logs why and polls
-every `--interval` seconds (default 120) until a verdict. `--poll` skips the
-subscription; use it after a known source refusal or when the delivery agent
-is unavailable. The wrapper requests
-all the kinds it needs (including `conflict`, plus `behind` in strict mode);
-the source refuses unavailable kinds so partial rollout cannot silently
-replace a complete lifecycle watch.
+--until merged`, reads each PR again, prints `VERDICT SUBSCRIBED <prs>` and
+exits 0: end your turn and handle notices as above, running the watcher again
+for a fresh verdict. It never polls. When subscribing fails it logs why,
+removes any partial subscription and exits 3 with
+`VERDICT UNSUBSCRIBED <prs>`; follow [When to fall back](#when-to-fall-back).
+The wrapper requests all the kinds it needs (including `conflict`, plus
+`behind` in strict mode), so a source that cannot produce one refuses the
+subscription instead of silently narrowing the watch.
 
 Without `--repo`, run it from inside the target repository's checkout; it
 resolves the repository from cwd and exits 1 when it cannot.
@@ -187,6 +187,7 @@ The final output line is a machine-readable verdict:
 | --- | --- |
 | `VERDICT ALL-MERGED` | Every watched pull request merged. |
 | `VERDICT SUBSCRIBED <prs>` | Waiting PRs are subscribed; end your turn and act on notices. |
+| `VERDICT UNSUBSCRIBED <prs>` | No wakeup is registered; use the fallback rules. |
 | `VERDICT ATTENTION <pr> dirty` | The branch conflicts with its base. |
 | `VERDICT ATTENTION <pr> behind` | Strict mode requires an update. |
 | `VERDICT ATTENTION <pr> auto-merge-unarmed` | Green checks do not merge a PR; arm auto-merge or merge it directly. |
@@ -201,11 +202,11 @@ particular, `auto-merge-unarmed` is a required decision point: use
 `gh pr merge --auto` when the repository supports protected auto-merge, or
 merge directly once all gates pass and the task authorizes delivery.
 
-In polling mode, transient GitHub or network errors after startup are
-reported and retried. The polling watcher has no timeout because a quiet
-protected merge queue is normal; stop it only when the owning task is
-intentionally abandoned or parked. The caller still bounds its own wait: run
-it in the background with a deadline and record the PID or task ID.
+After `VERDICT UNSUBSCRIBED`, wait for the required checks with
+`gh pr checks <pr> --required --watch --fail-fast --interval 30` under the
+task's deadline, then run the watcher once more for the verdict. A PR that is
+then still waiting on review or the merge queue has no wakeup: say so in your
+reply instead of starting a loop.
 
 ## Ownership boundary
 

@@ -62,26 +62,24 @@ the pushed commit. Arm protected auto-merge when supported, but keep monitoring.
 
 ## 4. Shepherd CI and review
 
-For a review provider that posts round-specific completion comments, start
-the bundled watcher once the round ID and trigger comment ID are known.
-Pass the exact first lines the trusted bot emits for this round, including
-its round ID. Bound the wait to the task's remaining time.
+For a review provider that posts round-specific completion comments, wait
+for the round with an LCARS subscription once the round ID and trigger
+comment ID are known (see `github-ci-monitor`):
 
 ```bash
-timeout 30m "$REPO_TOOLS_PLUGIN_ROOT/scripts/watch-review-round.sh" \
-  "$repo" "$pr" "$head_sha" "$trigger_comment_id" "$review_bot" \
-  "$finished_first_line" "$failed_first_line"
+lcars session subscribe "github:pr:<owner>/<repo>#<pr>" --kinds comment,review
 ```
+
+On each notice, read the bot's comments newer than the trigger comment and
+compare the exact first lines the trusted bot emits for this round, including
+its round ID, and confirm the PR head is still the reviewed SHA. The lifecycle
+watcher below registers the same kinds, so one subscription serves both.
 
 A finished round can request changes. Read the review for the current head
 before deciding whether to merge. A failed round needs diagnosis even while
 the aggregate check stays pending. After two rounds that still request
 changes, narrow the patch to the behavior needed for acceptance and resolve
 outstanding findings before requesting another review.
-
-With the lifecycle watcher below, the bot's `review` or `comment` notice wakes
-you instead: match the round's first lines the same way when you read it, and
-run this watcher only under the fallback rules.
 
 After arming auto-merge, use the complete lifecycle watcher. Prefer a
 repository-provided watcher with equivalent coverage. Otherwise derive the
@@ -100,11 +98,10 @@ state again after subscribing. End your turn to wait for notices only after
 `VERDICT SUBSCRIBED <prs>`.
 
 If LCARS is unavailable or the source refuses a required kind, the watcher
-reports the reason and falls back to GitHub polling. Bound the watcher's run
-with a caller-side deadline (see `github-ci-monitor`). Use `--poll` to skip
-subscription when polling is already required. Host preview sources may
-accept a narrower review or merge wait. Use the explicit kinds in
-`github-ci-monitor` for those narrower waits.
+reports the reason and prints `VERDICT UNSUBSCRIBED`; follow
+`github-ci-monitor`'s fallback rules. Host preview sources may accept a
+narrower review or merge wait. Use the explicit kinds in `github-ci-monitor`
+for those narrower waits.
 
 On each notice, read the current head and PR state with `gh` or
 `repo-pr-status <pr>` and continue the loop below. A notice and its linked
@@ -113,8 +110,7 @@ user's authorization, and verify any reported check failure on the current
 head. The subscription ends on `merged`. If the task is abandoned or parked,
 remove the subscription with `lcars session unsubscribe <id>`.
 
-The polling watcher exits successfully only after every PR is actually
-merged. An `ATTENTION` verdict is a handoff back into the loop below, not a
+Only `VERDICT ALL-MERGED` means every PR merged. An `ATTENTION` verdict is a handoff back into the loop below, not a
 terminal status: diagnose the reported check, branch, or review-thread
 condition, update the PR, then wait again against the current head.
 

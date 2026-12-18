@@ -99,21 +99,19 @@ run_watch() {
   set +e
   output=$(SCENARIO="$scenario" GH_STATE_FILE="$tmp/state" GH_CALLS_FILE="$tmp/calls" \
     LCARS_SCENARIO="${LCARS_SCENARIO:-down}" LCARS_CALLS_FILE="$tmp/lcars-calls" \
-    PATH="${WATCH_PATH:-$tmp:$PATH}" timeout 3 "$watch" --interval 0 "$@" 123 2>&1)
+    PATH="${WATCH_PATH:-$tmp:$PATH}" timeout 3 "$watch" "$@" 123 2>&1)
   status=$?
   set -e
 }
 
 run_watch pending
-[ "$status" -eq 0 ]
+[ "$status" -eq 3 ]
 grep -F 'PR #123: OPEN:WAITING reason=checks-pending:1' <<<"$output"
-grep -F 'PR #123: MERGED' <<<"$output"
-grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
-! grep -F 'PR #123: OPEN:BLOCKED' <<<"$output" || { echo 'unexpected match: grep -F '\''PR #123: OPEN:BLOCKED'\'' <<<"$output"' >&2; exit 1; }
-# The refused subscription is reported before polling takes over.
+# A refused subscription is reported, and nothing keeps polling.
 grep -F 'lcars session subscribe github:pr:owner/repo#123 failed: lcars session subscribe: the LCARS events agent is not running' <<<"$output"
-grep -F 'Falling back to polling every 0s' <<<"$output"
-echo 'watch-prs pending-to-merged test passed'
+grep -Fqx 'VERDICT UNSUBSCRIBED 123' <<<"$output"
+[ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 1 ]
+echo 'watch-prs refused-subscription test passed'
 
 # Subscribe-first: a waiting PR is handed to LCARS and the script exits
 # without polling again.
@@ -137,9 +135,9 @@ grep -F 'session unsubscribe 5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f' "$tmp/lcars-calls
 ! grep -F 'VERDICT SUBSCRIBED' <<<"$output"
 echo 'watch-prs registration-race test passed'
 LCARS_SCENARIO=ok run_watch reread-error
-[ "$status" -eq 0 ]
+[ "$status" -eq 3 ]
 grep -F 'Post-subscribe snapshot failed' <<<"$output"
-grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
+grep -Fqx 'VERDICT UNSUBSCRIBED 123' <<<"$output"
 ! grep -F 'VERDICT SUBSCRIBED' <<<"$output"
 grep -F 'session unsubscribe' "$tmp/lcars-calls"
 echo 'watch-prs failed registration snapshot test passed'
@@ -158,14 +156,7 @@ grep -Fqx 'VERDICT ATTENTION 123 dirty' <<<"$output"
 [ ! -e "$tmp/lcars-calls" ]
 echo 'watch-prs attention-before-subscribe test passed'
 
-# --poll keeps the old loop even where subscribing would work.
-LCARS_SCENARIO=ok run_watch pending --poll
-[ "$status" -eq 0 ]
-grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
-[ ! -e "$tmp/lcars-calls" ]
-echo 'watch-prs --poll test passed'
-
-# Without lcars on PATH, the script says so and polls.
+# Without lcars on PATH, the script says so and registers nothing.
 nolcars="$tmp/nolcars"
 mkdir -p "$nolcars"
 ln -s "$tmp/gh" "$nolcars/gh"
@@ -176,9 +167,9 @@ for dir in "${path_dirs[@]}"; do
   [ -n "$dir" ] && [ ! -e "$dir/lcars" ] && path_without_lcars="$path_without_lcars:$dir"
 done
 WATCH_PATH="$path_without_lcars" run_watch pending
-[ "$status" -eq 0 ]
+[ "$status" -eq 3 ]
 grep -F 'lcars CLI not on PATH' <<<"$output"
-grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
+grep -Fqx 'VERDICT UNSUBSCRIBED 123' <<<"$output"
 echo 'watch-prs missing-lcars fallback test passed'
 
 help_out=$("$root/plugins/repo-tools/scripts/repo-watch-prs.sh" --help)
@@ -210,8 +201,8 @@ grep -Fqx 'VERDICT ATTENTION 123 auto-merge-unarmed' <<<"$output"
 echo 'watch-prs unarmed-auto-merge test passed'
 
 run_watch pending --repo other/name
-[ "$status" -eq 0 ]
-grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
+[ "$status" -eq 3 ]
+grep -Fqx 'VERDICT UNSUBSCRIBED 123' <<<"$output"
 grep -q '^pr-status ' "$tmp/calls"
 [ -z "$(grep '^pr-status ' "$tmp/calls" | grep -vF -- '--repo other/name')" ]
 echo 'watch-prs explicit-repo test passed'
@@ -227,21 +218,21 @@ echo 'watch-prs unresolvable-repo test passed'
 plugin_only_path="$tmp/plugin-only-path"
 mkdir -p "$plugin_only_path"
 ln -s "$tmp/gh" "$plugin_only_path/gh"
-for tool in bash date dirname jq sleep timeout; do
+for tool in bash date dirname jq timeout; do
   ln -s "$(command -v "$tool")" "$plugin_only_path/$tool"
 done
 cp "$root/plugins/repo-tools/scripts/repo-pr-status.mjs" "$(dirname "$watch")/"
-WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
+WATCH_PATH="$plugin_only_path" run_watch MERGED
 [ "$status" -eq 1 ]
 grep -Fqx 'watch-prs: Node.js is required; install it and ensure node is on PATH' <<<"$output"
 [ ! -s "$tmp/calls" ]
 echo 'watch-prs missing-node test passed'
 
 ln -s "$(command -v node)" "$plugin_only_path/node"
-WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
+WATCH_PATH="$plugin_only_path" run_watch MERGED
 [ "$status" -eq 0 ]
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
-WATCH_PATH="$plugin_only_path" run_watch CLOSED --poll
+WATCH_PATH="$plugin_only_path" run_watch CLOSED
 [ "$status" -eq 2 ]
 grep -Fqx 'VERDICT ATTENTION 123 closed-unmerged' <<<"$output"
 echo 'watch-prs plugin-only terminal-state test passed'
@@ -249,33 +240,8 @@ echo 'watch-prs plugin-only terminal-state test passed'
 # npm exposes the package command as a symlink outside the scripts directory.
 mkdir -p "$tmp/node_modules/.bin"
 ln -s "../../layout/plugins/repo-tools/scripts/repo-watch-prs.sh" "$tmp/node_modules/.bin/repo-watch-prs"
-watch="$tmp/node_modules/.bin/repo-watch-prs" WATCH_PATH="$plugin_only_path" run_watch MERGED --poll
+watch="$tmp/node_modules/.bin/repo-watch-prs" WATCH_PATH="$plugin_only_path" run_watch MERGED
 [ "$status" -eq 0 ]
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
 
-# Review completion belongs to the requested round, even when older rounds
-# or another commenter post the same text and the PR check remains pending.
-cat >"$tmp/gh" <<'MOCK'
-#!/usr/bin/env bash
-case "$1" in
-  api)
-    printf '%s\n' '[{"id":8,"user":{"login":"review-bot"},"body":"finished r2"},{"id":11,"user":{"login":"review-bot"},"body":"failed r1"},{"id":12,"user":{"login":"someone"},"body":"finished r2"}]'
-    jq -nc --arg body "$RESULT" '[{id:15,user:{login:"review-bot"},body:$body}]'
-    ;;
-  pr) printf '%s\tOPEN\n' "$CURRENT_HEAD" ;;
-  *) exit 1 ;;
-esac
-MOCK
-sha=0123456789012345678901234567890123456789
-round() {
-  PATH="$tmp:$PATH" RESULT="$1" CURRENT_HEAD="$2" timeout 3 \
-    "$root/plugins/repo-tools/scripts/watch-review-round.sh" \
-    owner/repo 123 "$sha" 10 review-bot 'finished r2' 'failed r2'
-}
-round $'finished r2\nreview link' "$sha"
-code=0
-round 'failed r2' "$sha" || code=$?
-[[ $code == 2 ]]
-code=0
-round 'finished r2' changed || code=$?
-[[ $code == 2 ]]
+echo 'watch-prs npm-bin test passed'
