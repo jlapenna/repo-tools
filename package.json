@@ -1,6 +1,6 @@
 {
   "name": "@jlapenna/repo-tools",
-  "version": "5.0.0",
+  "version": "5.0.1",
   "private": false,
   "description": "General repository-management commands for worktree safety and CI monitoring.",
   "license": "MIT",
