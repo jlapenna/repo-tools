@@ -1081,6 +1081,12 @@ test('multi-step tool turns, plural step ranges, and live watchers do not trigge
     );
     assert.equal(plannedWatch.stalled, true);
     assert.equal(plannedWatch.reason, 'announced-next-step');
+    // A negation about CI does not cancel an active watcher on the same line.
+    const activeWatcher = classifyAssistantStop(
+      'The watcher is active while CI is not yet complete.\nNext: I will merge when checks pass.',
+    );
+    assert.equal(activeWatcher.stalled, false);
+    assert.equal(activeWatcher.reason, 'waiting-on-live-watcher');
 
 
     writeJsonl(claudeTranscript, [

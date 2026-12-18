@@ -635,7 +635,7 @@ export function classifyAssistantStop(assistantText) {
   // Only affirmative registration claims count as a wakeup. A failed or
   // not-yet-created subscription is work still to do.
   const watcherProse = prose.split('\n').filter((line) =>
-    !(/\b(?:subscrib|watch)/i.test(line) && /\b(?:not|never|failed|refused|unavailable)\b/i.test(line))
+    !(/\bsubscrib/i.test(line) && /\b(?:not|never|failed|refused|unavailable)\b/i.test(line))
   ).join('\n');
   const hasLiveWatcher = LIVE_WATCHER_RE.test(watcherProse);
   const nonEmptyLines = prose.split('\n').map((line) => line.trim()).filter(Boolean);
