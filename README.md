@@ -159,7 +159,7 @@ health checks.
   wait on the auto-merge lifecycle of pull requests in the current repository,
   or in `--repo`. It reads each PR once and reports a merge or an attention
   verdict at once. For PRs still waiting it subscribes the calling session to
-  `github:pr:<owner>/<repo>#<n>` with `lcars session subscribe --until merged`
+  `github:pr:<owner>/<repo>#<n>` with `lcars watch --until merged`
   and exits 0 with `VERDICT SUBSCRIBED <prs>`; LCARS then types a notice into
   the idle session for each review, check result, push, conflict, merge or
   close. It never polls: when subscribing fails (no `lcars`, no delivery
@@ -447,7 +447,7 @@ The plugin exposes the authoritative skills listed in the generated inventory:
 - `worktree-hygiene` covers safe creation, use, and teardown in shared
   repository checkouts.
 - `github-ci-monitor` waits on pull requests and workflow runs with
-  `lcars session subscribe`, and falls back to GitHub CLI's own watchers when
+  `lcars watch`, and falls back to GitHub CLI's own watchers when
   the session cannot receive LCARS notices.
 - `testing-policy` guides test, CI-check, and control-flag decisions.
 - `harness-maintenance` applies observed feedback to documentation, skills,
