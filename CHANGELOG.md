@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.0.1](https://github.com/jlapenna/repo-tools/compare/v5.0.0...v5.0.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **lcars:** wait with lcars watch instead of the retiring session forms ([#414](https://github.com/jlapenna/repo-tools/issues/414)) ([a8ae928](https://github.com/jlapenna/repo-tools/commit/a8ae928b362d1aee16fa6ea2e9356c4e9c96c570))
+
 ## [5.0.0](https://github.com/jlapenna/repo-tools/compare/v4.26.9...v5.0.0) (2026-12-18)
 
 
