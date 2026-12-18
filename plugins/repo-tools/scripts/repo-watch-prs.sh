@@ -10,7 +10,7 @@
 # Every run first reads each PR once. A PR that already merged, closed or
 # needs attention gets its verdict immediately, exactly as below. For the PRs
 # still waiting, it then subscribes the calling session to
-# `github:pr:<owner>/<repo>#<n>` with `lcars session subscribe ... --until
+# `github:pr:<owner>/<repo>#<n>` with `lcars watch ... --until
 # merged`, reads each PR again to close the read/subscribe race, and exits 0
 # with `VERDICT SUBSCRIBED <prs>`: nothing keeps running. LCARS types a notice
 # into the session when it is idle (review, checks-finished, pushed, merged,
@@ -105,7 +105,7 @@ cleanup_subscriptions() {
   [ "$keep_subscriptions" = true ] && return 0
   local id
   for id in "${subscriptions[@]}"; do
-    lcars session unsubscribe "$id" >/dev/null 2>&1 || log "Could not remove subscription $id; stop it with: lcars session unsubscribe $id"
+    lcars unwatch "$id" >/dev/null 2>&1 || log "Could not remove subscription $id; stop it with: lcars unwatch $id"
   done
 }
 trap cleanup_subscriptions EXIT
@@ -286,13 +286,13 @@ subscribe_all() {
     # the whole lifecycle.
     local kinds=review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished
     [ "$strict" = true ] && kinds="$kinds,behind"
-    if out=$(lcars session subscribe "$key" --kinds "$kinds" --until merged --json 2>&1); then
+    if out=$(lcars watch "$key" --kinds "$kinds" --until merged --json 2>&1); then
       subscribe_status=0
     else
       subscribe_status=$?
     fi
     if [ "$subscribe_status" -ne 0 ]; then
-      log "lcars session subscribe $key failed: $(printf '%s' "$out" | tr '\n' ' ')"
+      log "lcars watch $key failed: $(printf '%s' "$out" | tr '\n' ' ')"
       cleanup_subscriptions
       subscriptions=()
       if [ "$subscribe_status" -eq 2 ]; then
@@ -326,7 +326,7 @@ subscribe_all() {
   fi
   for pr in "${!subscriptions[@]}"; do
     if [ "${merged[$pr]:-}" = 1 ]; then
-      lcars session unsubscribe "${subscriptions[$pr]}" >/dev/null 2>&1 || true
+      lcars unwatch "${subscriptions[$pr]}" >/dev/null 2>&1 || true
       unset 'subscriptions[$pr]'
     fi
   done

@@ -81,13 +81,13 @@ cp "$root/plugins/repo-tools/scripts/repo-watch-prs.sh" "$watch"
 cat >"$tmp/lcars" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >>"$LCARS_CALLS_FILE"
-if [[ "$*" == session\ unsubscribe* ]]; then exit 0; fi
+if [[ "$*" == unwatch* ]]; then exit 0; fi
 if [ "$LCARS_SCENARIO" = usage ]; then exit 2; fi
 if [ "$LCARS_SCENARIO" = ok ]; then
-  printf '{"id":"5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f","key":"%s","until":"merged"}\n' "$3"
+  printf '{"id":"5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f","key":"%s","until":"merged"}\n' "$2"
   exit 0
 fi
-echo 'lcars session subscribe: the LCARS events agent is not running on this host' >&2
+echo 'lcars watch: the LCARS events agent is not running on this host' >&2
 exit 1
 EOF
 chmod +x "$tmp/lcars"
@@ -108,7 +108,7 @@ run_watch pending
 [ "$status" -eq 3 ]
 grep -F 'PR #123: OPEN:WAITING reason=checks-pending:1' <<<"$output"
 # A refused subscription is reported, and nothing keeps polling.
-grep -F 'lcars session subscribe github:pr:owner/repo#123 failed: lcars session subscribe: the LCARS events agent is not running' <<<"$output"
+grep -F 'lcars watch github:pr:owner/repo#123 failed: lcars watch: the LCARS events agent is not running' <<<"$output"
 grep -Fqx 'VERDICT UNSUBSCRIBED 123' <<<"$output"
 [ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 1 ]
 echo 'watch-prs refused-subscription test passed'
@@ -121,7 +121,7 @@ grep -F 'PR #123: OPEN:WAITING reason=checks-pending:1' <<<"$output"
 grep -F 'PR #123: SUBSCRIBED 5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f github:pr:owner/repo#123' <<<"$output"
 grep -F 'End your turn now' <<<"$output"
 grep -Fqx 'VERDICT SUBSCRIBED 123' <<<"$output"
-[ "$(cat "$tmp/lcars-calls")" = 'session subscribe github:pr:owner/repo#123 --kinds review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished --until merged --json' ]
+[ "$(cat "$tmp/lcars-calls")" = 'watch github:pr:owner/repo#123 --kinds review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished --until merged --json' ]
 [ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 2 ]
 ! grep -F 'MERGED' <<<"$output" || { echo 'subscribe path must not keep polling' >&2; exit 1; }
 echo 'watch-prs subscribe-first test passed'
@@ -131,7 +131,7 @@ echo 'watch-prs subscribe-first test passed'
 LCARS_SCENARIO=ok run_watch pending
 [ "$status" -eq 0 ]
 grep -Fqx 'VERDICT ALL-MERGED' <<<"$output"
-grep -F 'session unsubscribe 5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f' "$tmp/lcars-calls"
+grep -F 'unwatch 5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f' "$tmp/lcars-calls"
 ! grep -F 'VERDICT SUBSCRIBED' <<<"$output"
 echo 'watch-prs registration-race test passed'
 LCARS_SCENARIO=ok run_watch reread-error
@@ -139,7 +139,7 @@ LCARS_SCENARIO=ok run_watch reread-error
 grep -F 'Post-subscribe snapshot failed' <<<"$output"
 grep -Fqx 'VERDICT UNSUBSCRIBED 123' <<<"$output"
 ! grep -F 'VERDICT SUBSCRIBED' <<<"$output"
-grep -F 'session unsubscribe' "$tmp/lcars-calls"
+grep -F 'unwatch' "$tmp/lcars-calls"
 echo 'watch-prs failed registration snapshot test passed'
 
 LCARS_SCENARIO=usage run_watch steady

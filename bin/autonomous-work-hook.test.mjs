@@ -1069,11 +1069,24 @@ test('multi-step tool turns, plural step ranges, and live watchers do not trigge
     for (const text of [
       'Not subscribed to github:pr:owner/repo#42 because registration failed.',
       'I have not yet subscribed to github:pr:owner/repo#42.',
-      'lcars session subscribe github:pr:owner/repo#42 failed.',
+      'lcars watch github:pr:owner/repo#42 failed.',
+      'Not watching github:pr:owner/repo#42; lcars watch failed.',
     ]) {
       const result = classifyAssistantStop(`${text}\nNext: I will start the fallback.`);
       assert.equal(result.stalled, true);
     }
+    // A planned watch wakes nothing yet: the session must keep going.
+    const plannedWatch = classifyAssistantStop(
+      'Next: I will start watching github:pr:owner/repo#42.',
+    );
+    assert.equal(plannedWatch.stalled, true);
+    assert.equal(plannedWatch.reason, 'announced-next-step');
+    // A negation about CI does not cancel an active watcher on the same line.
+    const activeWatcher = classifyAssistantStop(
+      'The watcher is active while CI is not yet complete.\nNext: I will merge when checks pass.',
+    );
+    assert.equal(activeWatcher.stalled, false);
+    assert.equal(activeWatcher.reason, 'waiting-on-live-watcher');
 
 
     writeJsonl(claudeTranscript, [
