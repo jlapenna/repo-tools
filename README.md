@@ -155,19 +155,17 @@ health checks.
   the design should react to an event instead. With no files it checks every
   tracked file, so `--list` (or `git grep schedule-justification`) is the
   complete inventory. Also the `repo-check-schedules` pre-commit hook.
-- `repo-watch-prs [--poll] [--strict] [--interval SECONDS] [--repo OWNER/NAME] PR...` —
+- `repo-watch-prs [--strict] [--repo OWNER/NAME] PR...` —
   wait on the auto-merge lifecycle of pull requests in the current repository,
   or in `--repo`. It reads each PR once and reports a merge or an attention
   verdict at once. For PRs still waiting it subscribes the calling session to
   `github:pr:<owner>/<repo>#<n>` with `lcars session subscribe --until merged`
   and exits 0 with `VERDICT SUBSCRIBED <prs>`; LCARS then types a notice into
-  the idle session for each review, check result, push, merge or close. When
-  subscribing fails (no `lcars`, no delivery agent, session not live on this
-  host), it says why and polls as before. `--poll` skips the subscription:
-  use it for a repository the LCARS GitHub App does not watch, or to catch
-  conflicts and behind branches, which have no event yet. An unresolvable
-  repository exits 1 instead of retrying. The bundled watcher uses Node.js
-  for the shared PR classifier.
+  the idle session for each review, check result, push, conflict, merge or
+  close. It never polls: when subscribing fails (no `lcars`, no delivery
+  agent, session not live on this host, a refused kind), it says why and
+  exits 3 with `VERDICT UNSUBSCRIBED <prs>`. An unresolvable repository exits
+  1. The bundled watcher uses Node.js for the shared PR classifier.
 - `repo-pr-status [--json] [--repo OWNER/NAME] [PR]` — one read-only
   snapshot of a pull request at its current head (default: the current
   branch's PR): head SHA, mergeability and merge state, required checks,
@@ -449,8 +447,8 @@ The plugin exposes the authoritative skills listed in the generated inventory:
 - `worktree-hygiene` covers safe creation, use, and teardown in shared
   repository checkouts.
 - `github-ci-monitor` waits on pull requests and workflow runs with
-  `lcars session subscribe`, and falls back to GitHub CLI watchers and
-  `repo-watch-prs` when the session cannot receive LCARS notices.
+  `lcars session subscribe`, and falls back to GitHub CLI's own watchers when
+  the session cannot receive LCARS notices.
 - `testing-policy` guides test, CI-check, and control-flag decisions.
 - `harness-maintenance` applies observed feedback to documentation, skills,
   context routes, and their owning contracts. Consumers keep local truth and

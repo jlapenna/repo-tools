@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Wait for armed PRs to merge or need attention: subscribe to their LCARS
-# events when this session can receive them, otherwise poll.
+# Wait for armed PRs to merge or need attention through LCARS event
+# subscriptions. There is no polling loop.
 #
 # GitHub CLI's `gh run watch` answers "did this CI run pass?";
 # this script answers the auto-merge lifecycle question an agent session
@@ -11,33 +11,24 @@
 # needs attention gets its verdict immediately, exactly as below. For the PRs
 # still waiting, it then subscribes the calling session to
 # `github:pr:<owner>/<repo>#<n>` with `lcars session subscribe ... --until
-# merged` and exits 0 with `VERDICT SUBSCRIBED <prs>`: there is no loop and
-# nothing to keep running. LCARS types a notice into the session's terminal
-# when it is idle (review, checks-finished, pushed, merged, closed, ...), so
-# the caller ends its turn and reads the PR's state with gh on each notice.
+# merged`, reads each PR again to close the read/subscribe race, and exits 0
+# with `VERDICT SUBSCRIBED <prs>`: nothing keeps running. LCARS types a notice
+# into the session when it is idle (review, checks-finished, pushed, merged,
+# closed, ...), so the caller ends its turn and runs this script again, or
+# reads the PR's state with gh, on each notice.
 #
 # Subscribing fails when the lcars CLI is missing, the host's LCARS events
-# agent is not running or not configured, or this session is not live on the
-# host (for example outside a herdr-core terminal or outside an agent
-# session). The script then says so and falls back to polling. `--poll`
-# skips the subscription and polls from the start. Use it after the source
-# refuses a kind needed for this lifecycle; App coverage alone does not decide
-# whether a narrower host-supported wait is available. The explicit requested
-# kinds include conflict, and behind in strict mode.
-#
-# The polling loop exits the moment anything needs a human/agent (a DIRTY
-# merge state, a failed check, a close without merge) — or with success once
-# every watched PR has merged. Run it as a BACKGROUND task in an agent
-# session: the exit re-invokes the agent with the verdict on stdout, so
-# nothing sits unnoticed. Failure detection matters most — an armed PR whose
-# Verify fails will otherwise wait silently forever (auto-merge never fires
-# and nothing pings the session; this exact gap cost hours on #4211/#4230).
+# agent is not running or not configured, this session is not live on the
+# host, or the source refuses a kind this lifecycle needs. The script then
+# says why and exits 3 with `VERDICT UNSUBSCRIBED <prs>`; the caller follows
+# github-ci-monitor's fallback rules. The requested kinds include conflict,
+# and behind in strict mode.
 #
 # Usage:
-#   watch-prs.sh [--poll] [--strict] [--interval <seconds>] [--repo <owner/name>] <pr-number> [<pr-number>...]
+#   watch-prs.sh [--strict] [--repo <owner/name>] <pr-number> [<pr-number>...]
 #
 # Without --repo, the repository is resolved from cwd. An unresolvable
-# repository exits 1 at startup instead of retrying forever.
+# repository exits 1.
 #
 # Output: one timestamped operational state per classification change, then a
 # final verdict. GitHub's raw mergeStateStatus is deliberately not exposed:
@@ -51,6 +42,7 @@
 #   VERDICT ALL-MERGED                          (exit 0)
 #   VERDICT SUBSCRIBED <pr>[,<pr>...]           (exit 0; notices will follow)
 #   VERDICT ATTENTION <pr> <reason>             (exit 2)
+#   VERDICT UNSUBSCRIBED <pr>[,<pr>...]         (exit 3; no wakeup registered)
 # <reason> is always a single whitespace-free token, so a consumer may parse
 # the verdict positionally. Check names are sanitized to preserve that (see
 # check_pr below) — real names here contain spaces ("E2E Tests").
@@ -61,9 +53,8 @@
 # required_review_thread_resolution auto-merge waits forever; resolve them
 # per the repo's pr.md GraphQL recipe), closed-unmerged.
 #
-# Requires: gh (authenticated), jq and Node.js; lcars
-# for the subscription. Each poll is one repo-pr-status GraphQL read per PR;
-# the default 120s interval keeps that well inside rate limits.
+# Requires: gh (authenticated), jq, Node.js and lcars. Each run makes at most
+# two repo-pr-status GraphQL reads per PR.
 #
 # This plugin-bundled file is the single implementation: consumer repositories
 # hold no copies, and the public package's `repo-watch-prs` bin points here. The script is fully repo-neutral (repository identity is
@@ -71,28 +62,18 @@
 
 set -euo pipefail
 
-interval=120
 strict=false
-poll=false
 repo=""
 prs=()
-usage='usage: watch-prs.sh [--poll] [--strict] [--interval <seconds>] [--repo <owner/name>] <pr-number> [<pr-number>...]'
+usage='usage: watch-prs.sh [--strict] [--repo <owner/name>] <pr-number> [<pr-number>...]'
 while [ $# -gt 0 ]; do
   case "$1" in
     -h|--help)
       echo "$usage"
       exit 0
       ;;
-    --interval)
-      interval="$2"
-      shift 2
-      ;;
     --strict)
       strict=true
-      shift
-      ;;
-    --poll)
-      poll=true
       shift
       ;;
     --repo)
@@ -147,7 +128,6 @@ else
 fi
 
 # Resolve owner/name once, from --repo or cwd, and pass it to every gh call.
-# Every later gh error is then a transient one worth retrying.
 if ! repo_json=$(gh repo view ${repo:+"$repo"} --json owner,name \
   --jq '.owner.login + "/" + .name' 2>&1); then
   echo "watch-prs: cannot resolve repository ${repo:-from $PWD}: $repo_json" >&2
@@ -192,8 +172,8 @@ check_pr() {
          (.requiredChecks.failed | map(gsub("[\\s,]+"; "_")) | join(",")),
          (.requiredChecks.failed | map(gsub("\\s+"; " ")) | join(", ")),
          .requiredChecks.pending, .unresolvedThreads] | map(tostring) | join("\u001f") end' 2>/dev/null); then
-    # Indeterminate or transient gh/network error: report once, keep watching.
-    [ "${last[$pr]:-}" != "status-error" ] && log "PR #$pr: status lookup failed (will retry)"
+    # Indeterminate or transient gh/network error: no verdict for this PR.
+    [ "${last[$pr]:-}" != "status-error" ] && log "PR #$pr: status lookup failed"
     last[$pr]="status-error"
     snapshot_failed=true
     return 1
@@ -249,7 +229,7 @@ check_pr() {
   fi
 
   # A watcher is normally started after arming auto-merge, but verify that
-  # precondition instead of sleeping forever when a PR was opened by a human
+  # precondition instead of waiting forever when a PR was opened by a human
   # or an interactive agent. Green is not a merge disposition.
   if [ "$auto_merge_armed" != "true" ]; then
     report_state "$pr" "blocked:auto-merge-unarmed" \
@@ -261,7 +241,7 @@ check_pr() {
   # Green checks + BLOCKED + unresolved review threads = the silent
   # forever-wait required_review_thread_resolution creates: auto-merge
   # reports no error and no state change, so without this the watch
-  # sleeps for good (this exact combination held three armed PRs on
+  # waits for good (this exact combination held three armed PRs on
   # 2026-08-11). Only fires once nothing is pending, so a review that
   # lands mid-CI doesn't exit the watch prematurely.
   if [ "$merge_state" = "BLOCKED" ] && [ "$threads" -gt 0 ]; then
@@ -290,23 +270,20 @@ check_all() {
 }
 
 # Subscribes this session to each waiting PR's events. Succeeds only when
-# every subscription was accepted; otherwise reports why and fails, leaving
-# the caller to poll.
+# every subscription was accepted and the post-subscribe read succeeded;
+# otherwise reports why, removes partial subscriptions and fails.
 subscribe_all() {
   local pr key out subscription_id subscribe_status subscribed=()
-  if [ "$poll" = true ]; then
-    return 1
-  fi
   if ! command -v lcars >/dev/null 2>&1; then
-    log "lcars CLI not on PATH; cannot subscribe to PR events. Falling back to polling every ${interval}s."
+    log "lcars CLI not on PATH; cannot subscribe to PR events."
     return 1
   fi
   for pr in "${prs[@]}"; do
     [ "${merged[$pr]:-}" = "1" ] && continue
     key="github:pr:$repo_owner/$repo_name#$pr"
-    # Ask for every state this lifecycle wrapper promises to catch. During
-    # producer rollout the server refuses an unsupported kind, so a stored
-    # registration alone cannot silently replace the complete watcher.
+    # Ask for every state this lifecycle wrapper promises to catch. A source
+    # refuses a kind it cannot produce, so an accepted registration covers
+    # the whole lifecycle.
     local kinds=review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished
     [ "$strict" = true ] && kinds="$kinds,behind"
     if out=$(lcars session subscribe "$key" --kinds "$kinds" --until merged --json 2>&1); then
@@ -322,7 +299,6 @@ subscribe_all() {
         log "Subscription usage error; correct the key or CLI options before waiting."
         exit 1
       fi
-      log "Falling back to polling every ${interval}s (pass --poll to skip subscribing)."
       return 1
     fi
     subscription_id=$(printf '%s' "$out" | jq -er '.id | select(type == "string" and length > 0)' 2>/dev/null) || {
@@ -343,7 +319,7 @@ subscribe_all() {
     return 0
   fi
   if [ "$snapshot_failed" = true ]; then
-    log "Post-subscribe snapshot failed; falling back until current PR state can be verified."
+    log "Post-subscribe snapshot failed; current PR state is unverified."
     cleanup_subscriptions
     subscriptions=()
     return 1
@@ -367,11 +343,10 @@ fi
 if subscribe_all; then
   exit 0
 fi
-
-while true; do
-  sleep "$interval"
-  if check_all; then
-    echo "VERDICT ALL-MERGED"
-    exit 0
-  fi
+waiting=()
+for pr in "${prs[@]}"; do
+  [ "${merged[$pr]:-}" = 1 ] || waiting+=("$pr")
 done
+echo "No LCARS wakeup is registered; see github-ci-monitor's fallback rules."
+echo "VERDICT UNSUBSCRIBED $(IFS=,; echo "${waiting[*]}")"
+exit 3
