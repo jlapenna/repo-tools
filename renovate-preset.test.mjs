@@ -58,6 +58,26 @@ test("no rule disables automerge for non-major update types", () => {
   }
 });
 
+test("compatible updates open on one whole day a week, the service template at any time", () => {
+  const grouped = rules.find((r) => r.groupSlug === "all-minor-patch");
+  assert.equal(grouped.schedule.length, 1);
+  const [minute, hour, dayOfMonth, month, weekday] =
+    grouped.schedule[0].split(" ");
+  // A window of hours can be missed by Mend's hosted runs (repo-tools#188).
+  assert.deepEqual([minute, hour, dayOfMonth, month], ["*", "*", "*", "*"]);
+  assert.match(weekday, /^[0-6]$/);
+
+  const template = rules.find((r) => r.groupSlug === "service-template");
+  assert.ok(rules.indexOf(template) > rules.indexOf(grouped));
+  assert.deepEqual(template.schedule, ["at any time"]);
+
+  // Pins and majors never match the grouped rule, so they keep no schedule.
+  for (const rule of rules) {
+    if (rule === grouped || rule === template) continue;
+    assert.equal(rule.schedule, undefined, rule.description);
+  }
+});
+
 test("major updates open as drafts without automerge", () => {
   const rule = rules.find((r) => r.matchUpdateTypes?.includes("major"));
   assert.equal(rule?.draftPR, true);

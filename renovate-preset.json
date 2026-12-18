@@ -6,8 +6,9 @@
     "member repositories share it without depending on agent-lcars).",
     "Carries only the common core; genuinely repo-local policy stays in each",
     "consumer's renovate.json. Update noise is controlled by the grouped",
-    "non-major automerge rule below, not a top-level schedule: Mend controls",
-    "hosted run timing, so a narrow repository window can starve updates.",
+    "non-major automerge rule below and its day-wide Monday schedule, not a",
+    "top-level schedule or a window of a few hours: Mend controls hosted run",
+    "timing, so a narrow repository window can starve updates.",
     "toolSettings.nodeMaxMemory (integer MiB, npm manager only) caps the Node",
     "child processes Renovate spawns (pnpm lockfile/artifact updates), not",
     "Renovate's own process. sprinkles' hosted job on 2026-09-15 used 3.0 GB",
@@ -116,8 +117,12 @@
   ],
   "packageRules": [
     {
-      "description": "Group and automerge updates that preserve the declared compatibility range",
+      "description": [
+        "Group and automerge updates that preserve the declared compatibility range, opened on Mondays (UTC). Each merged update costs its repository a full CI run and, in a service repository, an image publish and a deploy; in the 30 days to 2026-12-18 the first-party repo-tools hook alone opened about 20 pull requests in each service repository. The window is the whole day, as for lockFileMaintenance, because Mend controls hosted run timing and a narrow window can starve it (repo-tools#188).",
+        "Security updates ignore schedules, and ticking an update on the Dependency Dashboard opens it at once. Later rules that must not wait for Monday set schedule to at any time."
+      ],
       "matchUpdateTypes": ["minor", "patch", "digest"],
+      "schedule": ["* * * * 1"],
       "groupName": "all non-major dependencies",
       "groupSlug": "all-minor-patch",
       "automerge": true,
@@ -142,13 +147,14 @@
       "automerge": false
     },
     {
-      "description": "Update compatible first-party Copier scaffolds in their own ready PRs and merge through required checks. Give each target version its own branch so Renovate creates and arms a fresh PR instead of reopening an auto-closed PR for an earlier tag (jlapenna/x1c#108).",
+      "description": "Update compatible first-party Copier scaffolds in their own ready PRs and merge through required checks, at any time: the scaffold carries CI and delivery fixes that should not wait for Monday. Give each target version its own branch so Renovate creates and arms a fresh PR instead of reopening an auto-closed PR for an earlier tag (jlapenna/x1c#108).",
       "matchManagers": ["copier"],
       "matchUpdateTypes": ["minor", "patch"],
       "matchPackageNames": [
         "https://github.com/jlapenna/service-template",
         "https://github.com/jlapenna/service-template.git"
       ],
+      "schedule": ["at any time"],
       "groupName": "service template",
       "groupSlug": "service-template",
       "additionalBranchPrefix": "{{newVersion}}-",
