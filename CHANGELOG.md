@@ -1,5 +1,16 @@
 # Changelog
 
+## [5.0.0](https://github.com/jlapenna/repo-tools/compare/v4.26.9...v5.0.0) (2026-12-18)
+
+
+### ⚠ BREAKING CHANGES
+
+* **watch-prs:** repo-watch-prs rejects --poll and --interval and exits 3 with VERDICT UNSUBSCRIBED instead of polling; watch-review-round.sh is removed.
+
+### Features
+
+* **watch-prs:** wait only through LCARS subscriptions ([#412](https://github.com/jlapenna/repo-tools/issues/412)) ([46ba36e](https://github.com/jlapenna/repo-tools/commit/46ba36e2c8f60471b868814f034e3843c1f36f28))
+
 ## [4.26.9](https://github.com/jlapenna/repo-tools/compare/v4.26.8...v4.26.9) (2026-12-17)
 
 
