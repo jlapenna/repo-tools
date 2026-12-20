@@ -87,8 +87,12 @@ trusted production state or physical hardware, read
   Title matching depends on stable titles, so the shared preset sets `semanticCommits`
   to `enabled`. Member repositories must not override `semanticCommits`,
   `commitMessagePrefix` or `commitMessageLowerCase`; a changed title makes a
-  closed update reopen as a new PR. When a closed update does come back, close
-  it again and link the original close.
+  closed update reopen as a new PR. Close a returning PR again, linking the
+  original close, only when it is a confirmed duplicate: same branch and
+  version, title differing only by the semantic prefix, and no superseding
+  request (a Dependency Dashboard retry, a maintainer comment or linked issue
+  asking for it, or the blocker cited at rejection since resolved on `main`).
+  Otherwise process it through normal review.
 - Trace dashboard warnings to the exact extracted file and dependency. If the
   source is genuinely retired, remove the dead configuration and its obsolete
   exceptions instead of hiding it with a broad ignore rule. If the source
