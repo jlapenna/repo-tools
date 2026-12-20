@@ -78,6 +78,23 @@ test("compatible updates open on one whole day a week, the service template at a
   }
 });
 
+test("PR titles keep one semantic style so a closed update stays closed", () => {
+  // Renovate ignores a closed PR by branch plus title; `auto` re-detects the
+  // style from main's history and flips titles, re-proposing rejected updates.
+  assert.equal(preset.semanticCommits, "enabled");
+  for (const key of [
+    "semanticCommits",
+    "commitMessagePrefix",
+    "commitMessageLowerCase",
+  ]) {
+    for (const rule of rules) {
+      assert.equal(rule[key], undefined, `${key} in: ${rule.description}`);
+    }
+  }
+  assert.equal(preset.commitMessagePrefix, undefined);
+  assert.equal(preset.commitMessageLowerCase, undefined);
+});
+
 test("major updates open as drafts without automerge", () => {
   const rule = rules.find((r) => r.matchUpdateTypes?.includes("major"));
   assert.equal(rule?.draftPR, true);

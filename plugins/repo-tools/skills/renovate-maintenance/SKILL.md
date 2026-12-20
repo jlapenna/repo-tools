@@ -77,6 +77,13 @@ trusted production state or physical hardware, read
   architecture in PR CI) instead of pinning the dependency or narrowing
   automerge; either of those is a new pin that needs operator approval.
   Major updates keep the shared preset's draft, no-automerge policy.
+- Closing a Renovate PR without merging it is the fleet's durable rejection of
+  that update: Renovate does not propose the same branch and title again.
+  That depends on stable titles, so the shared preset sets `semanticCommits`
+  to `enabled`. Member repositories must not override `semanticCommits`,
+  `commitMessagePrefix` or `commitMessageLowerCase`; a changed title makes a
+  closed update reopen as a new PR. When a closed update does come back, close
+  it again and link the original close.
 - Trace dashboard warnings to the exact extracted file and dependency. If the
   source is genuinely retired, remove the dead configuration and its obsolete
   exceptions instead of hiding it with a broad ignore rule. If the source
