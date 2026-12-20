@@ -1,6 +1,6 @@
 ---
 name: worktree-hygiene
-description: Safely create, use, and tear down git worktrees in a checkout that might be shared by other concurrent Claude/Codex sessions, background tasks, or dev-server processes. Use before any git-mutating command (branch, commit, push, checkout, stash, reset, merge) in a repo that could have concurrent sessions, when a project mandates worktrees for all git mutation, or when tearing one down after a PR merges.
+description: Safely create, use, and tear down git worktrees in a checkout that might be shared by other concurrent Claude/Codex sessions, background tasks, or dev-server processes. Use before any git-mutating command (branch, commit, push, checkout, stash, reset, merge) in a repo that could have concurrent sessions, when a project mandates worktrees for all git mutation, or when tearing one down after a PR merges, and in an LCARS dispatch pod (LCARS_RUN_ID set) before following a repository's worktree rules.
 ---
 
 # Worktree Hygiene
@@ -42,9 +42,11 @@ checkout it was given is a disposable clone that this run alone owns. That
 clone already is the task checkout, so the shared-checkout rules in this skill
 do not apply to it:
 
-- Create the feature branch in the provided checkout
-  (`git switch -c <branch> origin/<base>`). Do not add a linked worktree or a
-  second clone, and do not reinstall dependencies somewhere else.
+- Work on the branch the dispatch names (the existing pull request head for
+  remediation or qualification). For new work, create the branch in the
+  provided checkout (`git switch -c <branch> origin/<base>`). Do not add a
+  linked worktree or a second clone, and do not reinstall dependencies
+  somewhere else.
 - Run the repository's setup step only when the build, tests or hooks you need
   depend on it.
 - Skip primary synchronization, the concurrent-session scan, merged-worktree
