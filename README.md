@@ -138,7 +138,9 @@ health checks.
   missing or invalid packages in the resolved dependency tree. Repository
   policy (such as permitted workspace dependency names) remains local.
 - `repo-require-worktree [commits and pushes|pushes]` — reject authoring from
-  a primary checkout or `main`, while allowing deletion-only pushes.
+  a primary checkout or `main`, while allowing deletion-only pushes. In an
+  LCARS dispatch pod (`LCARS_RUN_ID` set) the run's own clone counts as the
+  task checkout, so only the `main` refusal applies there.
 - `repo-check-runner-labels [file ...]` — reject a literal workflow `runs-on`
   that pairs `self-hosted` with a label declared in `.github/actionlint.yaml`'s
   `self-hosted-runner.labels`. actionlint accepts `self-hosted` everywhere, but

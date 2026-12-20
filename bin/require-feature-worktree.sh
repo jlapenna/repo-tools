@@ -29,18 +29,31 @@ git_dir="$(git rev-parse --path-format=absolute --git-dir)"
 common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 branch="$(git symbolic-ref --quiet --short HEAD || printf '<detached HEAD>')"
 
-if [ "$git_dir" != "$common_dir" ] && [ "$branch" != "main" ]; then
+# An LCARS dispatch pod's checkout is a disposable clone owned by that one run
+# (LCARS_RUN_ID is its dispatch marker), so it is already the task checkout:
+# skip only the primary-checkout refusal there. This is a local convenience
+# guard, never authorization; main stays refused everywhere.
+primary_ok=false
+if [ "$git_dir" != "$common_dir" ] || [ -n "${LCARS_RUN_ID:-}" ]; then
+  primary_ok=true
+fi
+
+if [ "$primary_ok" = true ] && [ "$branch" != "main" ]; then
   exit 0
 fi
 
 echo "======================================================================" >&2
 echo "ERROR: $action must come from a feature worktree." >&2
-if [ "$git_dir" = "$common_dir" ]; then
+if [ "$primary_ok" = false ]; then
   echo "This is the primary checkout, which is reserved for a clean main." >&2
 else
   echo "Direct $action to main are forbidden." >&2
 fi
-echo "Create a feature worktree from origin/main and submit a pull request." >&2
+if [ -n "${LCARS_RUN_ID:-}" ]; then
+  echo "Create a feature branch in this dispatch checkout and submit a pull request." >&2
+else
+  echo "Create a feature worktree from origin/main and submit a pull request." >&2
+fi
 if [ -n "${REQUIRE_WORKTREE_EXTRA_HINT:-}" ]; then
   echo "$REQUIRE_WORKTREE_EXTRA_HINT" >&2
 fi

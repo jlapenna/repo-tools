@@ -35,6 +35,27 @@ found there: a primary checkout is never an editing surface. Run
 moves HEAD, the index and every file nobody touched, and leaves each local
 file exactly where it is. Never extend this to feature worktrees.
 
+## LCARS dispatch pods
+
+When `LCARS_RUN_ID` is set, the session is an LCARS-dispatched run and the
+checkout it was given is a disposable clone that this run alone owns. That
+clone already is the task checkout, so the shared-checkout rules in this skill
+do not apply to it:
+
+- Create the feature branch in the provided checkout
+  (`git switch -c <branch> origin/<base>`). Do not add a linked worktree or a
+  second clone, and do not reinstall dependencies somewhere else.
+- Run the repository's setup step only when the build, tests or hooks you need
+  depend on it.
+- Skip primary synchronization, the concurrent-session scan, merged-worktree
+  pruning and creation-age retirement; the pod and its checkout are discarded
+  when the run ends.
+
+`repo-require-worktree` accepts commits and pushes from that clone on a
+feature branch, and still refuses `main`. A repository's instruction to work
+in a worktree is satisfied by this checkout. Outside a dispatch pod, every
+rule below applies unchanged.
+
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
 `tmux list-panes -a` only enumerates *current* panes. Closing a pane does
