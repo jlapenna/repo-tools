@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.2.0](https://github.com/jlapenna/repo-tools/compare/v5.1.0...v5.2.0) (2026-12-20)
+
+
+### Features
+
+* **worktree-hygiene:** treat an LCARS dispatch checkout as the task checkout ([#419](https://github.com/jlapenna/repo-tools/issues/419)) ([5a784a1](https://github.com/jlapenna/repo-tools/commit/5a784a1d74f9388bf4e0ea9d8f0ff5021d8329ca))
+
 ## [5.1.0](https://github.com/jlapenna/repo-tools/compare/v5.0.1...v5.1.0) (2026-12-20)
 
 
