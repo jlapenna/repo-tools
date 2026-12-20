@@ -173,7 +173,10 @@ when interpreting who merged a PR.
    task's local and remote branch cleanup through the shared audit command,
    then verify the primary base is synchronized. The merged PR head and merge
    commit retain the delivered history; do not substitute an ad hoc removal
-   or an older tree-comparison recipe for the current shared guard.
+   or an older tree-comparison recipe for the current shared guard. In the
+   disposable checkout a runner names in `REPO_DISPOSABLE_CHECKOUT` there is
+   no worktree or primary to clean up; see `worktree-hygiene`'s "Disposable
+   runner checkouts".
 
 
 Finish with the PR link, merge commit, checks, review disposition, post-merge

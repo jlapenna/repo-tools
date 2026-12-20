@@ -1,6 +1,6 @@
 ---
 name: worktree-hygiene
-description: Safely create, use, and tear down git worktrees in a checkout that might be shared by other concurrent Claude/Codex sessions, background tasks, or dev-server processes. Use before any git-mutating command (branch, commit, push, checkout, stash, reset, merge) in a repo that could have concurrent sessions, when a project mandates worktrees for all git mutation, or when tearing one down after a PR merges.
+description: Safely create, use, and tear down git worktrees in a checkout that might be shared by other concurrent Claude/Codex sessions, background tasks, or dev-server processes. Use before any git-mutating command (branch, commit, push, checkout, stash, reset, merge) in a repo that could have concurrent sessions, when a project mandates worktrees for all git mutation, or when tearing one down after a PR merges, and in a runner-supplied disposable checkout (REPO_DISPOSABLE_CHECKOUT set) before following a repository's worktree rules.
 ---
 
 # Worktree Hygiene
@@ -34,6 +34,33 @@ found there: a primary checkout is never an editing surface. Run
 `repo-sync-primary` for it (see "Syncing the primary checkout" below). It
 moves HEAD, the index and every file nobody touched, and leaves each local
 file exactly where it is. Never extend this to feature worktrees.
+
+## Disposable runner checkouts
+
+A runner that gives an agent a throwaway clone, discarded when the run ends,
+names it by setting `REPO_DISPOSABLE_CHECKOUT` to that clone's path. This is a
+generic contract: any runner may set it, and nothing else marks a checkout
+disposable. Only that one checkout is exempt from the shared-checkout rules in
+this skill; every other repository or checkout in the same environment,
+including ones the agent clones itself, follows them unchanged.
+
+When your checkout's top level (`git rev-parse --show-toplevel`) resolves to
+the path in `REPO_DISPOSABLE_CHECKOUT`:
+
+- Work on the branch the task names (an existing pull request head, for
+  example). For new work, create the branch in place
+  (`git switch -c <branch> origin/<base>`). Do not add a linked worktree or a
+  second clone, and do not reinstall dependencies somewhere else.
+- Run the repository's setup step only when the build, tests or hooks you need
+  depend on it.
+- Skip primary synchronization, the concurrent-session scan, merged-worktree
+  pruning and creation-age retirement for that checkout; the runner discards
+  it.
+
+`repo-require-worktree` accepts commits and pushes from that checkout on a
+feature branch, and still refuses `main`. A repository's instruction to work
+in a worktree is satisfied by this checkout. When the variable is unset or
+names a different path, every rule below applies.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone
 
