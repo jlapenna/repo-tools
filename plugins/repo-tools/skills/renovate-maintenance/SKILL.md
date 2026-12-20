@@ -77,6 +77,22 @@ trusted production state or physical hardware, read
   architecture in PR CI) instead of pinning the dependency or narrowing
   automerge; either of those is a new pin that needs operator approval.
   Major updates keep the shared preset's draft, no-automerge policy.
+- Closing a Renovate PR without merging it rejects that branch and title:
+  Renovate does not propose the same branch and title again. For a single
+  update that means that version, or that major for a major update; a newer
+  minor or patch changes the title and comes back as a new PR. Immortal PRs
+  (lock file maintenance, pins and some grouped updates) are recreated after
+  they are closed, so closing does not reject them; that needs a
+  `packageRules` exclusion, which is a new pin and needs operator approval.
+  Title matching depends on stable titles, so the shared preset sets `semanticCommits`
+  to `enabled`. Member repositories must not override `semanticCommits`,
+  `commitMessagePrefix` or `commitMessageLowerCase`; a changed title makes a
+  closed update reopen as a new PR. Close a returning PR again, linking the
+  original close, only when it is a confirmed duplicate: same branch and
+  version, title differing only by the semantic prefix, and no superseding
+  request (a Dependency Dashboard retry, a maintainer comment or linked issue
+  asking for it, or the blocker cited at rejection since resolved on `main`).
+  Otherwise process it through normal review.
 - Trace dashboard warnings to the exact extracted file and dependency. If the
   source is genuinely retired, remove the dead configuration and its obsolete
   exceptions instead of hiding it with a broad ignore rule. If the source
