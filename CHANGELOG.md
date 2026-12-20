@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.1.0](https://github.com/jlapenna/repo-tools/compare/v5.0.1...v5.1.0) (2026-12-20)
+
+
+### Features
+
+* **renovate-preset:** open compatible updates once a week ([#413](https://github.com/jlapenna/repo-tools/issues/413)) ([fb8139e](https://github.com/jlapenna/repo-tools/commit/fb8139e9c36f7ec2edc8f49f8afe1b09aa482c35))
+
+
+### Bug Fixes
+
+* **renovate-preset:** keep semantic PR titles so a closed update stays closed ([#418](https://github.com/jlapenna/repo-tools/issues/418)) ([61ee378](https://github.com/jlapenna/repo-tools/commit/61ee378f74170265bd4333401217e614e6942e20))
+
 ## [5.0.1](https://github.com/jlapenna/repo-tools/compare/v5.0.0...v5.0.1) (2026-12-18)
 
 
