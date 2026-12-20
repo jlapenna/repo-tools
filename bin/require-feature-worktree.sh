@@ -29,12 +29,24 @@ git_dir="$(git rev-parse --path-format=absolute --git-dir)"
 common_dir="$(git rev-parse --path-format=absolute --git-common-dir)"
 branch="$(git symbolic-ref --quiet --short HEAD || printf '<detached HEAD>')"
 
-# An LCARS dispatch pod's checkout is a disposable clone owned by that one run
-# (LCARS_RUN_ID is its dispatch marker), so it is already the task checkout:
-# skip only the primary-checkout refusal there. This is a local convenience
+# A runner that hands an agent a throwaway clone names it in
+# REPO_DISPOSABLE_CHECKOUT. That one checkout is already the task checkout, so
+# only the primary-checkout refusal is skipped there, and only when this
+# checkout's top level resolves to the same path. Any other repository or
+# checkout in the same environment stays guarded. This is a local convenience
 # guard, never authorization; main stays refused everywhere.
+resolve_dir() { (cd "$1" 2>/dev/null && pwd -P); }
+disposable=false
+if [ -n "${REPO_DISPOSABLE_CHECKOUT:-}" ]; then
+  named="$(resolve_dir "$REPO_DISPOSABLE_CHECKOUT" || true)"
+  here="$(resolve_dir "$(git rev-parse --show-toplevel)" || true)"
+  if [ -n "$named" ] && [ "$named" = "$here" ]; then
+    disposable=true
+  fi
+fi
+
 primary_ok=false
-if [ "$git_dir" != "$common_dir" ] || [ -n "${LCARS_RUN_ID:-}" ]; then
+if [ "$git_dir" != "$common_dir" ] || [ "$disposable" = true ]; then
   primary_ok=true
 fi
 
@@ -49,8 +61,8 @@ if [ "$primary_ok" = false ]; then
 else
   echo "Direct $action to main are forbidden." >&2
 fi
-if [ -n "${LCARS_RUN_ID:-}" ]; then
-  echo "Create a feature branch in this dispatch checkout and submit a pull request." >&2
+if [ "$disposable" = true ]; then
+  echo "Create a feature branch in this disposable checkout and submit a pull request." >&2
 else
   echo "Create a feature worktree from origin/main and submit a pull request." >&2
 fi

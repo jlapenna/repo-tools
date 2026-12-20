@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Cases for repo-require-worktree, run against real Git checkouts.
 set -euo pipefail
-unset GITHUB_ACTIONS LCARS_RUN_ID
+unset GITHUB_ACTIONS REPO_DISPOSABLE_CHECKOUT
 guard="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/require-feature-worktree.sh"
 fixture="$(mktemp -d)"
 trap 'rm -rf "$fixture"' EXIT
@@ -43,16 +43,42 @@ refused 'linked worktree on main' 'Direct commits and pushes to main are forbidd
   guard_in "$fixture/linked" bash "$guard"
 git -C "$fixture/linked" switch -q linked
 
-# LCARS dispatch: the run's clone is the task checkout. A feature branch is
-# allowed in it, main stays refused, and the hint names this checkout.
-allowed 'dispatch clone on a feature branch' \
-  guard_in "$primary" env LCARS_RUN_ID=work:test/r1 bash "$guard"
+# Disposable checkout: a runner names its throwaway clone in
+# REPO_DISPOSABLE_CHECKOUT. A feature branch is allowed in that clone, main
+# stays refused, and the hint names this checkout.
+allowed 'disposable checkout on a feature branch' \
+  guard_in "$primary" env REPO_DISPOSABLE_CHECKOUT="$primary" bash "$guard"
 git -C "$primary" switch -q main
-refused 'dispatch clone on main' 'Direct commits and pushes to main are forbidden' \
-  guard_in "$primary" env LCARS_RUN_ID=work:test/r1 bash "$guard"
-grep -Fq 'feature branch in this dispatch checkout' "$fixture/out"
-refused 'empty LCARS_RUN_ID is not a dispatch' 'primary checkout' \
-  guard_in "$primary" env LCARS_RUN_ID= bash "$guard" pushes </dev/null
+refused 'disposable checkout on main' 'Direct commits and pushes to main are forbidden' \
+  guard_in "$primary" env REPO_DISPOSABLE_CHECKOUT="$primary" bash "$guard"
+grep -Fq 'feature branch in this disposable checkout' "$fixture/out"
+git -C "$primary" switch -q feature
+refused 'empty REPO_DISPOSABLE_CHECKOUT' 'primary checkout' \
+  guard_in "$primary" env REPO_DISPOSABLE_CHECKOUT= bash "$guard" pushes </dev/null
+
+# Only the named checkout is exempt: another repository in the same
+# environment (or a missing path) stays guarded.
+other="$fixture/other"
+git init -q -b main "$other"
+git -C "$other" -c user.name=Test -c user.email=test@example.invalid \
+  commit -q --allow-empty -m initial
+git -C "$other" switch -qc feature
+refused 'another repository while a disposable checkout is named' 'primary checkout' \
+  guard_in "$other" env REPO_DISPOSABLE_CHECKOUT="$primary" bash "$guard"
+refused 'named path does not exist' 'primary checkout' \
+  guard_in "$primary" env REPO_DISPOSABLE_CHECKOUT="$fixture/missing" bash "$guard"
+
+# The named path and the checkout compare after resolving symlinks, from
+# either side, and from a subdirectory of the checkout.
+ln -s "$primary" "$fixture/via-link"
+allowed 'disposable checkout named through a symlink' \
+  guard_in "$primary" env REPO_DISPOSABLE_CHECKOUT="$fixture/via-link" bash "$guard"
+allowed 'entered through a symlink' \
+  guard_in "$fixture/via-link" env REPO_DISPOSABLE_CHECKOUT="$primary" bash "$guard"
+mkdir -p "$primary/sub"
+allowed 'from a subdirectory of the disposable checkout' \
+  guard_in "$primary/sub" env REPO_DISPOSABLE_CHECKOUT="$primary/" bash "$guard"
+git -C "$primary" switch -q main
 
 # GitHub Actions skips the guard; a deletion-only push skips it too.
 allowed 'GitHub Actions on main' guard_in "$primary" env GITHUB_ACTIONS=true bash "$guard"
