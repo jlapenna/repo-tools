@@ -142,7 +142,7 @@ export function repoToolsVersion() {
 
 /** The auto-merge caller; identical everywhere for the same runner and ref. */
 export function renderAgentAutomerge({ runner, 'agent-lcars-ref': ref = 'main' }) {
-  if (!RUNNER.test(runner ?? '')) throw new AdoptError(`${AUTOMERGE} needs a runner lane (--automerge-runner), got ${runner ?? 'none'}`);
+  if (typeof runner !== 'string' || !RUNNER.test(runner)) throw new AdoptError(`${AUTOMERGE} needs a runner lane (--automerge-runner), got ${runner ?? 'none'}`);
   if (ref !== 'main' && !COMMIT.test(ref)) throw new AdoptError(`agent-lcars-ref must be main or a full commit SHA, got ${ref}`);
   const template = readFileSync(new URL('../templates/agent-automerge.yml', import.meta.url), 'utf8');
   return template
@@ -171,6 +171,12 @@ export function resolveConfig(existingText, options) {
     throw new AdoptError(`--automerge-runner and --agent-lcars-ref need --with ${AUTOMERGE}`);
   }
   if (automerge) {
+    if (typeof automerge !== 'object' || Array.isArray(automerge)) throw new AdoptError(`${CONFIG_FILE} ${AUTOMERGE} must be an object`);
+    const keys = Object.keys(automerge).filter((key) => !['runner', 'agent-lcars-ref'].includes(key));
+    if (keys.length) throw new AdoptError(`${CONFIG_FILE} ${AUTOMERGE} has unknown keys: ${keys.join(', ')}`);
+    for (const key of ['runner', 'agent-lcars-ref']) {
+      if (key in automerge && typeof automerge[key] !== 'string') throw new AdoptError(`${CONFIG_FILE} ${AUTOMERGE}.${key} must be a string`);
+    }
     if (options.automergeRunner) automerge.runner = options.automergeRunner;
     if (options.agentLcarsRef) automerge['agent-lcars-ref'] = options.agentLcarsRef;
     if (automerge['agent-lcars-ref'] === 'main') delete automerge['agent-lcars-ref'];

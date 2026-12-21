@@ -303,3 +303,18 @@ test('agent-automerge: a pinned ref is recorded, and missing or invalid values a
   assert.deepEqual(JSON.parse(read(fx, '.repo-tools.json'))['agent-automerge'], { runner: 'x-control' });
   assert.match(read(fx, '.github/workflows/agent-automerge.yml'), /agent-automerge-reusable\.yml@main # latest/);
 });
+
+test('agent-automerge: a malformed .repo-tools.json is refused, never rendered at a different ref', (t) => {
+  const pinned = JSON.stringify({ version: '5.2.0', hooks: 'none', 'agent-automerge': { runner: 'x-control', 'agent-lcars-reff': REV } });
+  const listRunner = JSON.stringify({ version: '5.2.0', hooks: 'none', 'agent-automerge': { runner: ['x-ci'] } });
+  for (const [text, message] of [[pinned, /unknown keys: agent-lcars-reff/], [listRunner, /agent-automerge\.runner must be a string/]]) {
+    const fx = fixture({ '.repo-tools.json': text });
+    t.after(() => rmSync(fx.dir, { recursive: true, force: true }));
+    for (const args of [[], ['--check']]) {
+      const result = run(fx, args);
+      assert.equal(result.status, 1, `${args} must fail`);
+      assert.match(result.stderr, message);
+    }
+    assert.equal(existsSync(path.join(fx.target, '.github/workflows/agent-automerge.yml')), false);
+  }
+});
