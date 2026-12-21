@@ -378,6 +378,9 @@ test("annotated commit pins track a branch head or a tag's commit", () => {
 
 test("annotated pins open their own PRs, outside the grouped non-major PR", () => {
   for (const manager of preset.customManagers) {
+    // The .repo-tools.json version is not an annotated pin; it joins the
+    // other repo-tools pins (tested below).
+    if (manager.managerFilePatterns.includes("/^\\.repo-tools\\.json$/")) continue;
     assert.equal(manager.depTypeTemplate, "annotated-pin");
   }
   const group = rules.findIndex((r) => r.groupSlug === "all-minor-patch");
@@ -412,4 +415,50 @@ test("hashed download pins move the release tag and the asset sha256 together", 
     new RegExp(preset.customManagers[1].matchStrings[0]).exec(block.input),
     null,
   );
+});
+
+test("the .repo-tools.json version is looked up like every other repo-tools pin", async () => {
+  const { renderConfig } = await import("./bin/adopt.mjs");
+  const manager = preset.customManagers.find((m) =>
+    m.managerFilePatterns.includes("/^\\.repo-tools\\.json$/"),
+  );
+  assert.ok(manager, "a manager reads .repo-tools.json");
+  // The pre-commit hook and the github: package resolve jlapenna/repo-tools
+  // through github-tags; the same datasource and package give one target.
+  assert.equal(manager.datasourceTemplate, "github-tags");
+  assert.equal(manager.depNameTemplate, "jlapenna/repo-tools");
+  assert.equal(manager.depTypeTemplate, undefined, "joins the grouped PR");
+  const written = renderConfig(
+    { version: "5.3.0", "agent-automerge": { runner: "x-ci" } },
+    "pre-commit",
+  );
+  const [pattern] = manager.matchStrings;
+  // renderConfig writes the running package's version, whatever the input.
+  assert.equal(
+    new RegExp(pattern).exec(written)?.groups.currentValue,
+    JSON.parse(written).version,
+  );
+  assert.equal(
+    new RegExp(manager.extractVersionTemplate).exec("v5.4.0")?.groups.version,
+    "5.4.0",
+  );
+});
+
+test("a major repo-tools release moves every repo-tools pin in one PR", () => {
+  const rule = rules.find(
+    (r) =>
+      r.matchPackageNames?.includes("jlapenna/repo-tools") &&
+      r.matchUpdateTypes?.includes("major"),
+  );
+  assert.ok(rule?.groupSlug, "majors share one group");
+  const majorPolicy = rules.find((r) => r.matchUpdateTypes?.join() === "major");
+  assert.equal(majorPolicy.draftPR, true, "still opens as a draft");
+});
+
+test("Renovate keeps managing a branch the Agent LCARS App refreshed", () => {
+  const author = "311841118+agent-lcars[bot]@users.noreply.github.com";
+  const [entry] = preset.gitIgnoredAuthors;
+  const regex = new RegExp(entry.slice(1, -1));
+  assert.ok(regex.test(author));
+  assert.ok(!regex.test(`x${author}`) && !regex.test("renovate@example.com"));
 });

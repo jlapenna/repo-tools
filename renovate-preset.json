@@ -37,7 +37,12 @@
     "depName's case from changing the title (bambu-service#31 to #40). Closing",
     "a Renovate PR is the fleet's durable rejection of that update, so member",
     "repositories must not override semanticCommits, commitMessagePrefix or",
-    "commitMessageLowerCase."
+    "commitMessageLowerCase.",
+    "gitIgnoredAuthors lists the Agent LCARS App's commit author. Agent LCARS'",
+    "auto-merge workflow pushes repo-adopt's refreshed files onto a Renovate PR",
+    "that bumps repo-tools (Mend-hosted Renovate cannot run repo-adopt as a",
+    "postUpgradeTask). Without the entry, Renovate would treat that branch as",
+    "edited and stop rebasing and updating it."
   ],
   "extends": ["config:recommended"],
   "semanticCommits": "enabled",
@@ -45,6 +50,9 @@
   "postUpdateOptions": ["gomodTidy"],
   "platformAutomerge": true,
   "rebaseWhen": "auto",
+  "gitIgnoredAuthors": [
+    "/^311841118\\+agent-lcars\\[bot\\]@users\\.noreply\\.github\\.com$/"
+  ],
   "copier": {
     "enabled": true
   },
@@ -129,6 +137,20 @@
       ],
       "versioningTemplate": "semver-coerced",
       "depTypeTemplate": "annotated-pin"
+    },
+    {
+      "customType": "regex",
+      "description": [
+        "The repo-tools release a repository adopted, the `version` in its .repo-tools.json (written by repo-adopt). It is looked up like the repository's other repo-tools pins: the pre-commit hook rev and the `github:jlapenna/repo-tools#vX.Y.Z` package use the github-tags datasource for jlapenna/repo-tools. Sharing that datasource and package gives every pin the same target in one run, and a non-major bump joins them in the grouped non-major PR (majors: the repo-tools rule below). Agent LCARS' auto-merge workflow then reruns repo-adopt from that release on the PR, so the files it owns move with the version."
+      ],
+      "managerFilePatterns": ["/^\\.repo-tools\\.json$/"],
+      "matchStrings": [
+        "\"version\":\\s*\"(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "depNameTemplate": "jlapenna/repo-tools",
+      "datasourceTemplate": "github-tags",
+      "versioningTemplate": "semver",
+      "extractVersionTemplate": "^v(?<version>\\d+\\.\\d+\\.\\d+)$"
     }
   ],
   "packageRules": [
@@ -161,6 +183,13 @@
       "matchUpdateTypes": ["major"],
       "draftPR": true,
       "automerge": false
+    },
+    {
+      "description": "A major repo-tools release moves every repo-tools pin in one draft PR, like non-major bumps do through the grouped rule: the .repo-tools.json version, the pre-commit hook rev and the package. Split across PRs, the version and the hooks it renders would disagree.",
+      "matchPackageNames": ["jlapenna/repo-tools"],
+      "matchUpdateTypes": ["major"],
+      "groupName": "repo-tools",
+      "groupSlug": "repo-tools-major"
     },
     {
       "description": "Update compatible first-party Copier scaffolds in their own ready PRs and merge through required checks, at any time: the scaffold carries CI and delivery fixes that should not wait for Monday. Give each target version its own branch so Renovate creates and arms a fresh PR instead of reopening an auto-closed PR for an earlier tag (jlapenna/x1c#108).",
