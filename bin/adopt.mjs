@@ -9,7 +9,9 @@
 //
 // Usage:
 //   repo-adopt [--target DIR] [--hooks auto|pre-commit|husky|none]
-//              [--repo-tools-rev SHA] [--check] [--force]
+//              [--with agent-automerge] [--automerge-runner LABEL]
+//              [--agent-lcars-ref main|SHA] [--repo-tools-rev SHA]
+//              [--check] [--force]
 //
 // Files and their ownership rules:
 //   .pre-commit-config.yaml  merge: the repo-tools entry (both worktree hooks,
@@ -22,8 +24,18 @@
 //   renovate.json            seed: never modified once present, even by --force.
 //   AGENTS.md                merge: only the <!-- repo-tools:begin/end --> section
 //                            is replaced; the rest of the file is untouched.
+//   .github/workflows/       owned, opt-in (--with agent-automerge): the Agent
+//     agent-automerge.yml    LCARS auto-merge caller, rendered from
+//                            templates/agent-automerge.yml. Only the runner
+//                            lane and an optional pinned agent-lcars commit
+//                            differ between repositories.
+//   .repo-tools.json         owned: the repo-tools version that rendered these
+//                            files, the hook flavor and each opted-in
+//                            component's values, so a rerun needs no flags and
+//                            `repo-adopt --check` at that version is exact.
 //
-// --hooks auto picks pre-commit when .pre-commit-config.yaml exists, Husky when
+// Flags given on the command line update .repo-tools.json; omitted flags keep
+// its values. --hooks auto picks pre-commit when .pre-commit-config.yaml exists, Husky when
 // package.json exists, and pre-commit otherwise. The rev defaults to
 // `git ls-remote` of repo-tools main, resolved only when a pin is actually
 // written; --check never touches the network.
@@ -43,6 +55,12 @@ export const AGENTS_END = '<!-- repo-tools:end -->';
 export const HOOK_IDS = ['repo-require-worktree', 'repo-require-worktree-push'];
 export const HOOK_TYPES = ['pre-commit', 'pre-push'];
 export const HOOK_FLAVORS = ['auto', 'pre-commit', 'husky', 'none'];
+export const CONFIG_FILE = '.repo-tools.json';
+export const AUTOMERGE = 'agent-automerge';
+export const COMPONENTS = [AUTOMERGE];
+export const AUTOMERGE_CALLER = '.github/workflows/agent-automerge.yml';
+const RUNNER = /^[A-Za-z0-9][\w.-]*$/;
+const COMMIT = /^[0-9a-f]{40}$/;
 const GUARD = 'repo-require-worktree';
 const SKILL = (name) => `${REPO_TOOLS_URL}/blob/main/plugins/repo-tools/skills/${name}/SKILL.md`;
 const PRECOMMIT_REPO = /^(\s*)-\s+repo:\s*['"]?https:\/\/github\.com\/jlapenna\/repo-tools(?:\.git)?\/?['"]?\s*(#.*)?$/;
@@ -116,6 +134,60 @@ Do not mirror their bodies locally; load them from the plugin and use the
 deployment rules) stays in this file outside this section.
 
 ${AGENTS_END}`;
+}
+
+export function repoToolsVersion() {
+  return JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+}
+
+/** The auto-merge caller; identical everywhere for the same runner and ref. */
+export function renderAgentAutomerge({ runner, 'agent-lcars-ref': ref = 'main' }) {
+  if (typeof runner !== 'string' || !RUNNER.test(runner)) throw new AdoptError(`${AUTOMERGE} needs a runner lane (--automerge-runner), got ${runner ?? 'none'}`);
+  if (ref !== 'main' && !COMMIT.test(ref)) throw new AdoptError(`agent-lcars-ref must be main or a full commit SHA, got ${ref}`);
+  const template = readFileSync(new URL('../templates/agent-automerge.yml', import.meta.url), 'utf8');
+  return template
+    .replace('{{agent-lcars-ref}}', ref === 'main' ? 'main # latest' : `${ref} # main`)
+    .replace('{{runs-on}}', JSON.stringify([runner]));
+}
+
+/** Merge command-line choices into the committed configuration. */
+export function resolveConfig(existingText, options) {
+  let config = {};
+  if (existingText !== null) {
+    try {
+      config = JSON.parse(existingText);
+    } catch {
+      throw new AdoptError(`${CONFIG_FILE} is not valid JSON`);
+    }
+    if (!config || typeof config !== 'object' || Array.isArray(config)) throw new AdoptError(`${CONFIG_FILE} must hold an object`);
+  }
+  const unknown = Object.keys(config).filter((key) => !['version', 'hooks', ...COMPONENTS].includes(key));
+  if (unknown.length) throw new AdoptError(`${CONFIG_FILE} has unknown keys: ${unknown.join(', ')}`);
+  const hooks = options.hooks ?? config.hooks ?? 'auto';
+  if (!HOOK_FLAVORS.includes(hooks)) throw new AdoptError(`hooks must be one of ${HOOK_FLAVORS.join('|')}`);
+  for (const name of options.with ?? []) config[name] ??= {};
+  const automerge = config[AUTOMERGE];
+  if (!automerge && (options.automergeRunner || options.agentLcarsRef)) {
+    throw new AdoptError(`--automerge-runner and --agent-lcars-ref need --with ${AUTOMERGE}`);
+  }
+  if (automerge) {
+    if (typeof automerge !== 'object' || Array.isArray(automerge)) throw new AdoptError(`${CONFIG_FILE} ${AUTOMERGE} must be an object`);
+    const keys = Object.keys(automerge).filter((key) => !['runner', 'agent-lcars-ref'].includes(key));
+    if (keys.length) throw new AdoptError(`${CONFIG_FILE} ${AUTOMERGE} has unknown keys: ${keys.join(', ')}`);
+    for (const key of ['runner', 'agent-lcars-ref']) {
+      if (key in automerge && typeof automerge[key] !== 'string') throw new AdoptError(`${CONFIG_FILE} ${AUTOMERGE}.${key} must be a string`);
+    }
+    if (options.automergeRunner) automerge.runner = options.automergeRunner;
+    if (options.agentLcarsRef) automerge['agent-lcars-ref'] = options.agentLcarsRef;
+    if (automerge['agent-lcars-ref'] === 'main') delete automerge['agent-lcars-ref'];
+  }
+  return { hooks, config };
+}
+
+export function renderConfig(config, hooks) {
+  const ordered = { version: repoToolsVersion(), hooks };
+  for (const name of COMPONENTS) if (config[name]) ordered[name] = config[name];
+  return `${JSON.stringify(ordered, null, 2)}\n`;
 }
 
 // --- merging ----------------------------------------------------------------
@@ -255,7 +327,8 @@ export function plan(target, options, { resolveRev = resolveRepoToolsRev } = {})
   };
   const notes = [];
   const files = [];
-  const hooks = detectHooks(target, options.hooks ?? 'auto');
+  const { hooks: chosen, config } = resolveConfig(read(CONFIG_FILE), options);
+  const hooks = detectHooks(target, chosen);
 
   if (hooks === 'pre-commit') {
     const existing = read('.pre-commit-config.yaml');
@@ -279,6 +352,11 @@ export function plan(target, options, { resolveRev = resolveRepoToolsRev } = {})
   }
   files.push({ file: 'renovate.json', kind: 'seed', protected: true, render: renderRenovateConfig });
   files.push({ file: 'AGENTS.md', kind: 'merge', render: (text) => mergeAgentsSection(text) });
+  if (config[AUTOMERGE]) {
+    const caller = renderAgentAutomerge(config[AUTOMERGE]);
+    files.push({ file: AUTOMERGE_CALLER, kind: 'merge', render: () => caller });
+  }
+  files.push({ file: CONFIG_FILE, kind: 'merge', render: () => renderConfig(config, hooks) });
 
   const actions = [];
   for (const entry of files) {
@@ -312,12 +390,19 @@ export function apply(target, planned, { check = false } = {}) {
 
 // --- CLI --------------------------------------------------------------------
 
-const USAGE = `usage: repo-adopt [--target DIR] [--hooks ${HOOK_FLAVORS.join('|')}] [--repo-tools-rev SHA] [--check] [--force]
-Idempotently install repo-tools conventions (worktree guard hooks, Renovate preset, AGENTS.md route).
+const USAGE = `usage: repo-adopt [--target DIR] [--hooks ${HOOK_FLAVORS.join('|')}] [--with ${COMPONENTS.join('|')}]
+                  [--automerge-runner LABEL] [--agent-lcars-ref main|SHA]
+                  [--repo-tools-rev SHA] [--check] [--force]
+Idempotently install repo-tools conventions (worktree guard hooks, Renovate preset, AGENTS.md route,
+and opted-in components such as the Agent LCARS auto-merge caller). Choices are recorded in
+.repo-tools.json, so a rerun needs no flags.
 --check reports drift without writing and exits 1 when a file would change.`;
 
 export function parseArgs(argv) {
-  const options = { target: process.cwd(), hooks: 'auto', repoToolsRev: null, check: false, force: false };
+  const options = {
+    target: process.cwd(), hooks: null, with: [], automergeRunner: null, agentLcarsRef: null,
+    repoToolsRev: null, check: false, force: false,
+  };
   const value = (flag, next) => {
     if (next === undefined || next.startsWith('--')) throw new AdoptError(`${flag} needs a value`);
     return next;
@@ -329,6 +414,9 @@ export function parseArgs(argv) {
     switch (flag) {
       case '--target': options.target = take(); break;
       case '--hooks': options.hooks = take(); break;
+      case '--with': options.with.push(...take().split(',').map((name) => name.trim()).filter(Boolean)); break;
+      case '--automerge-runner': options.automergeRunner = take(); break;
+      case '--agent-lcars-ref': options.agentLcarsRef = take(); break;
       case '--repo-tools-rev': options.repoToolsRev = take(); break;
       case '--check': options.check = true; break;
       case '--force': options.force = true; break;
@@ -336,7 +424,13 @@ export function parseArgs(argv) {
       default: throw new AdoptError(`unknown argument: ${arg}`);
     }
   }
-  if (!HOOK_FLAVORS.includes(options.hooks)) throw new AdoptError(`--hooks must be one of ${HOOK_FLAVORS.join('|')}`);
+  if (options.hooks !== null && !HOOK_FLAVORS.includes(options.hooks)) throw new AdoptError(`--hooks must be one of ${HOOK_FLAVORS.join('|')}`);
+  const unknown = options.with.filter((name) => !COMPONENTS.includes(name));
+  if (unknown.length) throw new AdoptError(`--with accepts ${COMPONENTS.join('|')}, got ${unknown.join(', ')}`);
+  if (options.automergeRunner !== null && !RUNNER.test(options.automergeRunner)) throw new AdoptError('--automerge-runner must be a runner label');
+  if (options.agentLcarsRef !== null && options.agentLcarsRef !== 'main' && !COMMIT.test(options.agentLcarsRef)) {
+    throw new AdoptError('--agent-lcars-ref must be main or a full commit SHA');
+  }
   if (options.repoToolsRev !== null && !/^[0-9a-f]{7,40}$|^v?\d[\w.-]*$/.test(options.repoToolsRev)) {
     throw new AdoptError('--repo-tools-rev must be a commit SHA or tag');
   }

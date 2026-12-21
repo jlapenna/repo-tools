@@ -1,0 +1,66 @@
+# Managed by repo-adopt (jlapenna/repo-tools). Change .repo-tools.json and rerun repo-adopt.
+name: Agent PR Auto-Merge
+
+# Thin caller of jlapenna/agent-lcars' fleet-published
+# agent-automerge-reusable.yml (its docs/published-actions.md owns the
+# contract). Every non-draft, same-repository PR other than a dependency
+# bot's is armed for squash auto-merge when it opens or becomes ready, with a
+# repository-scoped Agent LCARS App token, so the App's merge emits the
+# normal push/workflow_run chain, closes linked issues, and deletes the
+# branch. The ruleset's approval, thread resolution and checks gate it.
+
+on:
+  # App credentials must only enter workflow code loaded from the trusted
+  # default branch. pull_request_target supplies PR metadata without
+  # evaluating the PR head; no job here checks out or executes PR content.
+  pull_request_target:
+    # status:needs-human disarms when labeled and re-arms when removed.
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+  # Reconciliation repairs an arm missed by event delivery.
+  push:
+    branches: [main]
+  # A PR turns green when the last workflow posting checks on its head
+  # succeeds. Every workflow but this one is subscribed, so a new check
+  # workflow needs no change here; the reusable admits only successful
+  # same-repository pull_request runs, and main-branch runs start none.
+  workflow_run:
+    workflows: ['**', '!Agent PR Auto-Merge']
+    branches-ignore: [main]
+    types: [completed]
+  # Daily backstop, not a poll: an arm event lost to an Actions outage or a
+  # transiently failed sweep emits no subscribable event.
+  schedule:
+    - cron: '53 9 * * *'
+  # Manual repair, e.g. after an Actions outage dropped events.
+  workflow_dispatch:
+
+permissions:
+  actions: write
+  checks: read
+  contents: write
+  issues: write
+  pull-requests: write
+  statuses: read
+
+# Pull-request-target events for one agent-authored PR supersede each other.
+# Every other run keeps its own run ID, including events on PRs by other
+# authors such as Renovate: a superseded run's jobs stay on the PR head as
+# cancelled check runs, and Renovate treats a cancelled check run as pending,
+# so it would never automerge that PR. Push, workflow_run, schedule, and
+# dispatch reconciliation never cancel an event-driven arm.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request_target' && contains(fromJSON(vars.AGENT_BOT_LOGINS), github.event.pull_request.user.login) && format('pr-{0}', github.event.pull_request.number) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request_target' }}
+
+jobs:
+  automerge:
+    uses: jlapenna/agent-lcars/.github/workflows/agent-automerge-reusable.yml@{{agent-lcars-ref}}
+    with:
+      bot-logins: ${{ vars.AGENT_BOT_LOGINS }}
+      fleet-login: ${{ vars.AGENT_FLEET_LOGIN }}
+      app-token-enabled: true
+      app-client-id: ${{ vars.AGENT_LCARS_CLIENT_ID }}
+      # Glue work must never queue behind a long agent session.
+      runs-on: '{{runs-on}}'
+    secrets:
+      APP_PRIVATE_KEY: ${{ secrets.AGENT_LCARS_PRIVATE_KEY }}
