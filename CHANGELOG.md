@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.4.0](https://github.com/jlapenna/repo-tools/compare/v5.3.0...v5.4.0) (2026-12-21)
+
+
+### Features
+
+* **renovate:** move .repo-tools.json with the other repo-tools pins ([#427](https://github.com/jlapenna/repo-tools/issues/427)) ([15972cf](https://github.com/jlapenna/repo-tools/commit/15972cf8e99a5763d570c640121ea9e02c5a63bd))
+
 ## [5.3.0](https://github.com/jlapenna/repo-tools/compare/v5.2.1...v5.3.0) (2026-12-21)
 
 
