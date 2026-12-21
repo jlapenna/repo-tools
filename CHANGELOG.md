@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.2.1](https://github.com/jlapenna/repo-tools/compare/v5.2.0...v5.2.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies to v2.6.0 ([#423](https://github.com/jlapenna/repo-tools/issues/423)) ([9b5f03e](https://github.com/jlapenna/repo-tools/commit/9b5f03e15f7cbc9c88aaa9210ea588aadbbc83e2))
+
+
+### Miscellaneous Chores
+
+* **deps:** lock file maintenance ([#424](https://github.com/jlapenna/repo-tools/issues/424)) ([10326c0](https://github.com/jlapenna/repo-tools/commit/10326c05948de7dae5de5ef560f22be6b8f87767))
+
 ## [5.2.0](https://github.com/jlapenna/repo-tools/compare/v5.1.0...v5.2.0) (2026-12-20)
 
 
