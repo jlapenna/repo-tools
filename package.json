@@ -43,7 +43,8 @@
     "bin",
     "eslint/index.mjs",
     "plugins/repo-tools/scripts",
-    "plugins/repo-tools/opencode"
+    "plugins/repo-tools/opencode",
+    "templates"
   ],
   "scripts": {
     "test:docs": "node --test bin/docs.test.mjs plugins/agent-context.test.mjs && node bin/docs.mjs check --output docs/interfaces.md",

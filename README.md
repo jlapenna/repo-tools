@@ -94,7 +94,7 @@ health checks.
   repo-tools bootstrap (`.chezmoitemplates/homegit-repo-tools-bootstrap.sh`)
   runs it right after installing this package, so a reconciliation fails on the
   named dependency before chezmoi applies the Codex hook that delegates to it.
-- `repo-adopt [--target DIR] [--hooks auto|pre-commit|husky|none] [--repo-tools-rev SHA] [--check] [--force]`
+- `repo-adopt [--target DIR] [--hooks auto|pre-commit|husky|none] [--with agent-automerge] [--automerge-runner LABEL] [--agent-lcars-ref main|SHA] [--repo-tools-rev SHA] [--check] [--force]`
   — idempotently install this package's generic conventions into a
   repository: the `repo-require-worktree` commit and push guards (merged into
   an existing `.pre-commit-config.yaml` pinned to a rev, or seeded
@@ -108,6 +108,15 @@ health checks.
   reported as `locally-owned` with guidance; `--force` replaces it and re-pins
   an existing pre-commit entry. The rev defaults to `git ls-remote` of
   repo-tools `main`, resolved only when a pin is written.
+  `--with agent-automerge` also owns `.github/workflows/agent-automerge.yml`,
+  the Agent LCARS auto-merge caller rendered from
+  `templates/agent-automerge.yml`: byte-identical in every repository apart
+  from its runner lane and, where a repository pins the reusable workflow
+  (Homelab), its `agent-lcars-ref` commit. `.repo-tools.json` records the
+  repo-tools version that rendered the files, the hook flavor and each
+  opted-in component's values, so a rerun needs no flags; Agent LCARS'
+  shared repository validation runs `repo-adopt --check` at that version, so
+  a hand edit to an owned file fails CI.
 - `repo-github-app-token [--repo owner/name] [--json] [--refresh]` — mint a
   short-lived GitHub App installation token for one explicit automation
   boundary. Reads the App key on demand via
