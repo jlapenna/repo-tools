@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.3.0](https://github.com/jlapenna/repo-tools/compare/v5.2.1...v5.3.0) (2026-12-21)
+
+
+### Features
+
+* **adopt:** own the Agent LCARS auto-merge caller ([#422](https://github.com/jlapenna/repo-tools/issues/422)) ([9539cfc](https://github.com/jlapenna/repo-tools/commit/9539cfc333da75599920282e3bbe019f33d8732c))
+
 ## [5.2.1](https://github.com/jlapenna/repo-tools/compare/v5.2.0...v5.2.1) (2026-12-21)
 
 
