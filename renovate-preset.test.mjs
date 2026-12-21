@@ -433,7 +433,11 @@ test("the .repo-tools.json version is looked up like every other repo-tools pin"
     "pre-commit",
   );
   const [pattern] = manager.matchStrings;
-  assert.equal(new RegExp(pattern).exec(written)?.groups.currentValue, "5.3.0");
+  // renderConfig writes the running package's version, whatever the input.
+  assert.equal(
+    new RegExp(pattern).exec(written)?.groups.currentValue,
+    JSON.parse(written).version,
+  );
   assert.equal(
     new RegExp(manager.extractVersionTemplate).exec("v5.4.0")?.groups.version,
     "5.4.0",

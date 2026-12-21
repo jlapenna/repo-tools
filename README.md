@@ -118,9 +118,10 @@ health checks.
   shared repository validation runs `repo-adopt --check` at that version, so
   a hand edit to an owned file fails CI. Updates need no hand work either.
   The shared Renovate preset bumps `.repo-tools.json`'s `version` in the same
-  PR as the hook and package pins. Agent LCARS' auto-merge workflow (its
+  PR as release-tagged hook and package pins (a hook pinned to a commit
+  SHA moves on its own schedule). Agent LCARS' auto-merge workflow (its
   `refresh-repo-tools` job) then reruns `repo-adopt` from the new release on
-  that PR and pushes the refreshed files as `agent-lcars[bot]`, an author
+  that PR and commits the refreshed files as `agent-lcars[bot]`, an author
   the preset tells Renovate to ignore so it keeps rebasing the branch.
 - `repo-github-app-token [--repo owner/name] [--json] [--refresh]` — mint a
   short-lived GitHub App installation token for one explicit automation
