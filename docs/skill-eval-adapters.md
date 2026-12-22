@@ -1,16 +1,19 @@
 # Harness adapters for shared skill evals
 
 Eval prompts, assertions, expected output and fixtures are independent of the
-execution harness. Codex and Claude Code have built-in integrations. Another
-harness plugs into the same command through an executable adapter:
+execution harness. Claude Code, Codex, OpenCode, Goose and Antigravity are
+built-in runners (see [native harness setup](skill-eval-native-harnesses.md)).
+Any other harness plugs into the same command through an executable adapter:
 
 ```sh
-repo-skill-evals --runner opencode --adapter /absolute/path/to/opencode-eval-adapter \
+repo-skill-evals --runner example-harness --adapter /absolute/path/to/example-eval-adapter \
   --root .agents/skills --report /tmp/skill-evals/report -- --max-cost-usd 12
 ```
 
-This selects an installed adapter; it does not install one or imply that
-OpenCode, Goose, Antigravity or every other harness is already integrated.
+This selects an installed adapter; it does not install one or imply that the
+harness is integrated. A runner name that is not built in requires
+`--adapter`, and `--adapter` takes precedence over a built-in runner of the
+same name.
 An adapter owns its native client, authentication lifecycle, model selection,
 isolated tool environment and child-process cleanup. The caller selects the
 adapter and grants authentication; an eval document cannot select either.
@@ -33,7 +36,7 @@ This operation must not run inference. It returns one JSON document on stdout:
 ```json
 {
   "schema": "repo-skill-evals.adapter/v1",
-  "harness": "opencode",
+  "harness": "example-harness",
   "version": "1.0.0",
   "model": "resolved-case-model",
   "judgeModel": "resolved-judge-model",
@@ -97,7 +100,7 @@ Write the versioned result using the exact preflight model identities:
 ```json
 {
   "schema": "repo-skill-evals.adapter/v1",
-  "harness": "opencode",
+  "harness": "example-harness",
   "adapterVersion": "1.0.0",
   "model": "resolved-case-model",
   "judgeModel": "resolved-judge-model",
