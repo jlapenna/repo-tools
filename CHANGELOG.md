@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.5.0](https://github.com/jlapenna/repo-tools/compare/v5.4.0...v5.5.0) (2026-12-22)
+
+
+### Features
+
+* **land-pr:** spec first in repositories that already keep specs ([#429](https://github.com/jlapenna/repo-tools/issues/429)) ([81c1d30](https://github.com/jlapenna/repo-tools/commit/81c1d30ead5d9cdda7e22efed645528d2914f985))
+
 ## [5.4.0](https://github.com/jlapenna/repo-tools/compare/v5.3.0...v5.4.0) (2026-12-21)
 
 
