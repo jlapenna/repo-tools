@@ -34,12 +34,19 @@ PR when the remaining gates can be completed safely.
    possible or the repository requires it.
 2. Inspect status and the complete diff. Stage only the intended files; stop
    for user direction if unrelated changes overlap the work.
-3. Run the repository's required verification and relevant focused tests.
+3. Spec first: when the repository already keeps a spec for the changed
+   surface (its `AGENTS.md`, `CLAUDE.md` or docs index names the owner), a
+   feature or documented-contract change carries that spec update in an
+   earlier commit of this PR or an earlier PR, and the spec matches the
+   final code. Repositories without a spec for the surface are exempt; do not
+   create one unasked. Pure bug fixes, refactors and dependency updates that
+   change no documented contract are exempt too.
+4. Run the repository's required verification and relevant focused tests.
    Never use `--no-verify` to bypass commit or push hooks.
-4. Commit intentionally and push normally with upstream tracking.
-5. Confirm GitHub authentication and resolve the repository, base branch, and
+5. Commit intentionally and push normally with upstream tracking.
+6. Confirm GitHub authentication and resolve the repository, base branch, and
    head branch from local evidence rather than assumption.
-6. Use the installed `gh` command with its normal user login for interactive
+7. Use the installed `gh` command with its normal user login for interactive
    delivery. Do not put an identity-selecting wrapper named `gh` on `PATH` or
    inject a repository-scoped App token across the lifecycle. A
    repository-specific workflow may supply an App token only at its own
