@@ -25,11 +25,12 @@ repository policy, check names, deployment rules, and product behavior.
 
 | Concern | Source of truth | Evidence |
 | --- | --- | --- |
-| CLI behavior | implementation in `bin/` | adjacent `*.test.*` scripts |
+| CLI behavior | implementation in `bin/`, or in `plugins/repo-tools/scripts/` for commands the plugin also bundles (`package.json` `bin` maps each command) | `*.test.*` scripts in `bin/` |
 | Safe worktree lifecycle | `worktree-hygiene` skill, removal commands and `repo-sync-primary` | worktree, process and `bin/sync-primary.test.sh` tests |
 | CI monitoring | `lcars watch`, GitHub CLI, auto-merge watcher, and `github-ci-monitor` skill | auto-merge watcher tests and exact-run consumer verification |
 | PR delivery workflow | `land-pr` skill | skill validation and real protected consumers |
 | Testing policy | `testing-policy` skill and reference | documented examples |
+| Service repository convention | `service-repo` skill | consumer service repositories and `jlapenna/service-template` validation |
 | Harness context and skill maintenance | `harness-maintenance` skill | native documentation checks and outcome evidence from consumers |
 | Autonomous execution within granted scope | `autonomous-work` skill, `repo-autonomous-work-hook`, and `opencode/autonomous-work.mjs` | `bin/autonomous-work-hook.test.mjs`, task-native verification, and observed agent use |
 | Complexity, legacy, diagnostic and standard-component sweeps | `complexity-sweep` skill with optional lens references | current-source findings, consumer retirement and live-route evidence, preserved contracts and maintenance reduction |

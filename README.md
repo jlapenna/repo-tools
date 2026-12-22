@@ -34,8 +34,8 @@ explicit targets, not inferred targets. These are source contracts, not runtime
 health checks.
 
 - `repo-skill-evals [--runner NAME] [--adapter EXECUTABLE] [--root DIR]... [--evals-root DIR]... [--skill NAME]... [--list | --dry-run] [--out DIR] [--runs N] [--trigger-only] [--json] [--report DIR] [--baseline FILE] [--max-age DAYS] [--no-carry] [--cache [DIR]] [--allow-gated-tools] [-- <runner options>]`
-  — score shared skill evals with built-in Codex/Claude runners or a harness
-  adapter ([adapter contract](docs/skill-eval-adapters.md)). It finds
+  — score shared skill evals with the built-in Claude, Codex, OpenCode, Goose
+  or Antigravity runners, or a harness adapter ([adapter contract](docs/skill-eval-adapters.md)). It finds
   every `*/SKILL.md` below the roots, reads each skill's committed
   skill-creator `evals/evals.json` (or `<evals-root>/<skill>/evals.json`),
   stages copied skills and fixtures, grades observed skill loading and the
@@ -500,6 +500,13 @@ The plugin exposes the authoritative skills listed in the generated inventory:
   `POST /api/runs`) or MCP server, including visual verification and temporary
   project cleanup, while keeping brand-specific tokens and rules in each
   consumer repository.
+- `skill-evals` scores whether a repository's skills trigger and behave as
+  intended through `repo-skill-evals` and keeps eval coverage honest.
+- `hindsight-dream` audits, compacts and updates a repository's Hindsight
+  coding-agent memory bank against current source, with `repo-hindsight-dream`.
+- `service-repo` is the convention for a repository whose code runs as a
+  Homelab service: image, health and status routes, API route document,
+  in-app scheduling, state, CI and publishing.
 
 Version 4 consolidates the former `legacy-cleanup` and `diagnostic-hygiene`
 skills into `complexity-sweep`; update explicit invocations and links to the
