@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.8.1](https://github.com/jlapenna/repo-tools/compare/v5.8.0...v5.8.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **skill-evals:** catch missing Pi tools and share runner option parsing ([#441](https://github.com/jlapenna/repo-tools/issues/441)) ([1f50658](https://github.com/jlapenna/repo-tools/commit/1f5065827f610ff65074e3b4b518aeb68dbbe6f0))
+
 ## [5.8.0](https://github.com/jlapenna/repo-tools/compare/v5.7.0...v5.8.0) (2026-12-23)
 
 
