@@ -241,7 +241,9 @@ this command reads, so the same prompts serve both.
 
 Use [the evals format](references/evals-format.md) to draft cases from a
 corrected session with `repo-skill-evals candidates`, review weekly correction
-IDs locally with `repo-skill-evals discover --days 30 --out drafts.json`,
-replace literal-only
-rubrics with `response_checks`, or export opt-in `repo-skill-evals harbor`
+IDs locally with
+`repo-skill-evals discover --days 30 --out "$HOME/skill-drafts.json"`,
+replace literal-only rubrics with `response_checks`, or export opt-in
+`repo-skill-evals harbor`
 tasks when success requires inspecting changed files in a disposable checkout.
+Keep raw drafts outside Git. They contain private conversation text.
