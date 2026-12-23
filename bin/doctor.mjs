@@ -13,7 +13,9 @@ import { execFileSync } from 'node:child_process';
 import { accessSync, constants, existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parse as parseModule } from 'acorn';
+import { parse as parseJsonc } from 'jsonc-parser';
 
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(path.join(packageRoot, 'package.json'), 'utf8'));
@@ -48,32 +50,12 @@ function shimTarget(file) {
   return recorded ?? real;
 }
 
-function hookCommands(file) {
-  let config;
-  try {
-    config = JSON.parse(readFileSync(file, 'utf8'));
-  } catch {
-    return null;
-  }
-  const found = new Set();
-  const visit = (node) => {
-    if (Array.isArray(node)) node.forEach(visit);
-    else if (node && typeof node === 'object') {
-      for (const [key, value] of Object.entries(node)) {
-        if (key === 'command' && typeof value === 'string') {
-          // Command-position words only, so a path such as .../repo-tools/...
-          // is not a command. Names the current package no longer ships are
-          // kept: a hook calling a removed command is exactly what must fail.
-          for (const [, name] of value.matchAll(/(?:^|[\s|;&(`])(repo-[a-z0-9-]+)(?=$|[\s|;&)`])/g)) found.add(name);
-        } else visit(value);
-      }
-    }
-  };
-  visit(config.hooks);
-  return [...found].sort();
-}
+// Match command-position words, including removed commands that a hook still
+// depends on. Plugin hooks instead reference bundled scripts by relative path.
+const HOOK_COMMAND = /(?:^|[\s|;&(`])(repo-[a-z0-9-]+)(?=$|[\s|;&)`])/g;
+const PLUGIN_SCRIPT = /(?:^|[\s"'])(\.\/scripts\/[^\s"';&|)`]+)(?=$|[\s"';&|)`])/g;
 
-function pluginScriptPaths(file) {
+function hookReferences(file, pattern) {
   let config;
   try {
     config = JSON.parse(readFileSync(file, 'utf8'));
@@ -86,12 +68,12 @@ function pluginScriptPaths(file) {
     else if (node && typeof node === 'object') {
       for (const [key, value] of Object.entries(node)) {
         if (key === 'command' && typeof value === 'string') {
-          for (const [, rel] of value.matchAll(/(?:^|[\s"'])(\.\/scripts\/[^\s"';&|)`]+)(?=$|[\s"';&|)`])/g)) found.add(rel);
+          for (const [, name] of value.matchAll(pattern)) found.add(name);
         } else visit(value);
       }
     }
   };
-  visit(config.hooks);
+  visit(config?.hooks);
   return [...found].sort();
 }
 
@@ -147,13 +129,73 @@ function readPluginVersion(pluginDir) {
     const candidate = path.join(pluginDir, rel);
     if (!existsSync(candidate)) continue;
     try {
-      const version = JSON.parse(readFileSync(candidate, 'utf8')).version;
+      const { name, version } = JSON.parse(readFileSync(candidate, 'utf8'));
+      if (rel === '../../package.json' && name !== manifest.name) continue;
       if (typeof version === 'string' && version.length > 0) return version;
     } catch {
       // try the next manifest
     }
   }
   return null;
+}
+
+// Only recognize literal module forwarding. A dynamic loader's resolution
+// depends on its code and environment, which doctor must never execute.
+const openCodeEntry = '/opencode/autonomous-work.mjs';
+
+function loaderTarget(file) {
+  const real = realpathSync(file);
+  if (real.endsWith(openCodeEntry)) return real;
+  const { body } = parseModule(readFileSync(real, 'utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
+  const [first, second] = body;
+  if (!first?.source) return null;
+  const specifier = first.source.value;
+  if (!/^(?:file:|\/|\.{1,2}\/)/.test(specifier)) return null;
+  const target = fileURLToPath(new URL(specifier, pathToFileURL(real)));
+  if (body.length === 1 && first.type.startsWith('Export')) return target;
+  if (first.type === 'ImportDeclaration' && target.endsWith(openCodeEntry)) {
+    // A missing static import breaks loading even if the module does more work.
+    if (!existsSync(target)) return target;
+    if (body.length === 2 && second.type === 'ExportDefaultDeclaration' &&
+        first.specifiers.some(s => s.local.name === second.declaration.name)) return target;
+  }
+  return null;
+}
+
+function openCodePlugin(home, add) {
+  let installed = null;
+  const warn = file => add('plugin:opencode', 'warn', `Cannot verify OpenCode plugin target in ${file}`);
+  function check(source, target) {
+    if (!target) return warn(source);
+    if (!statSync(target, { throwIfNoEntry: false })?.isFile()) {
+      return add('plugin:opencode', 'fail', `stale: ${source} points at missing ${target}`);
+    }
+    const resolved = realpathSync(target);
+    const version = resolved.endsWith(openCodeEntry) && readPluginVersion(path.dirname(path.dirname(resolved)));
+    if (!version) return warn(source);
+    installed = version;
+    add('plugin:opencode', 'ok', `${version} via ${source} -> ${resolved}`);
+  }
+  for (const ext of ['js', 'mjs', 'ts']) {
+    const loader = path.join(home, 'plugins', `repo-tools-autonomous-work.${ext}`);
+    if (!existsSync(loader)) continue;
+    try { check(loader, loaderTarget(loader)); }
+    catch { warn(loader); }
+  }
+  for (const name of ['opencode.json', 'opencode.jsonc']) {
+    const config = path.join(home, name);
+    if (!existsSync(config)) continue;
+    try {
+      const errors = [];
+      const plugins = parseJsonc(readFileSync(config, 'utf8'), errors, { allowTrailingComma: true })?.plugin;
+      if (errors.length) { warn(config); continue; }
+      if (!Array.isArray(plugins)) continue;
+      for (const entry of plugins) {
+        if (typeof entry === 'string' && entry.startsWith('file:') && entry.endsWith(openCodeEntry)) check(config, fileURLToPath(entry));
+      }
+    } catch { warn(config); }
+  }
+  return installed;
 }
 
 function versions(dir) {
@@ -176,7 +218,7 @@ function resolveClaudePluginCachePath(claudeHome, recordedPath) {
   return existsSync(remapped) ? remapped : null;
 }
 
-// This package declares one stable major with an explicit patch floor.
+// This package declares stable majors with explicit patch floors.
 function nodeMeetsEngines(version, range) {
   const actual = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
   if (!actual) return false;
@@ -220,7 +262,7 @@ export function diagnose({ env = process.env, cwd = process.cwd() } = {}) {
   const hooked = new Map();
   for (const [runtime, file] of hooks) {
     if (!existsSync(file)) continue;
-    const names = hookCommands(file);
+    const names = hookReferences(file, HOOK_COMMAND);
     if (names === null) {
       add(`hooks:${runtime}`, 'warn', `${file} is not valid JSON; hook commands not checked`);
       continue;
@@ -306,7 +348,7 @@ export function diagnose({ env = process.env, cwd = process.cwd() } = {}) {
       add('plugin:antigravity', 'warn', `${agyManifest} is missing or not valid JSON`);
     } else {
       const agyHooks = path.join(agyPluginDir, 'hooks.json');
-      const rawScripts = existsSync(agyHooks) ? pluginScriptPaths(agyHooks) : [];
+      const rawScripts = existsSync(agyHooks) ? hookReferences(agyHooks, PLUGIN_SCRIPT) : [];
       const scripts = Array.isArray(rawScripts) && rawScripts.includes('./scripts/run-autonomous-work-hook.sh')
         ? [...new Set([...rawScripts, './scripts/repo-autonomous-work-hook.mjs'])]
         : rawScripts;
@@ -322,44 +364,7 @@ export function diagnose({ env = process.env, cwd = process.cwd() } = {}) {
     }
   }
 
-  let opencodeVersion = null;
-  const opencodeLoader = ['js', 'mjs', 'ts']
-    .map((ext) => path.join(opencodeHome, 'plugins', `repo-tools-autonomous-work.${ext}`))
-    .find((candidate) => existsSync(candidate));
-  if (opencodeLoader) {
-    const candidates = [
-      path.join(claudeHome, 'plugins', 'marketplaces', 'repo-tools', 'plugins', 'repo-tools', 'opencode', 'autonomous-work.mjs'),
-      path.join(packageRoot, 'plugins', 'repo-tools', 'opencode', 'autonomous-work.mjs'),
-    ];
-    const resolved = candidates.find((candidate) => existsSync(candidate));
-    if (resolved) {
-      opencodeVersion = readPluginVersion(path.dirname(path.dirname(resolved)));
-      add('plugin:opencode', 'ok', `${opencodeVersion ? `${opencodeVersion} via ` : ''}${opencodeLoader} -> ${resolved}`);
-    } else {
-      add('plugin:opencode', 'warn', `${opencodeLoader} has no resolved opencode/autonomous-work.mjs target`);
-    }
-  } else {
-    for (const name of ['opencode.json', 'opencode.jsonc']) {
-      const cfgFile = path.join(opencodeHome, name);
-      if (!existsSync(cfgFile)) continue;
-      const text = readFileSync(cfgFile, 'utf8');
-      const match = /file:\/\/([^\s"',]+\/opencode\/autonomous-work\.mjs)/.exec(text);
-      if (!match) continue;
-      let targetPath;
-      try {
-        targetPath = fileURLToPath(`file://${match[1]}`);
-      } catch {
-        targetPath = match[1];
-      }
-      if (!existsSync(targetPath)) {
-        add('plugin:opencode', 'fail', `stale: ${cfgFile} points at missing ${targetPath}`);
-      } else {
-        opencodeVersion = readPluginVersion(path.dirname(path.dirname(targetPath)));
-        add('plugin:opencode', 'ok', `${opencodeVersion ? `${opencodeVersion} at ` : ''}${targetPath}`);
-      }
-      break;
-    }
-  }
+  const opencodeVersion = openCodePlugin(opencodeHome, add);
 
   const installedVersions = [
     ['codex', codexLatest],
