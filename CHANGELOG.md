@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.8.0](https://github.com/jlapenna/repo-tools/compare/v5.7.0...v5.8.0) (2026-12-23)
+
+
+### Features
+
+* **skill-evals:** discover weekly corrections for human review ([#437](https://github.com/jlapenna/repo-tools/issues/437)) ([b2b09c1](https://github.com/jlapenna/repo-tools/commit/b2b09c1541bb361164afdc75234bab98f48fe8da))
+
+
+### Bug Fixes
+
+* **doctor:** check OpenCode file plugins configured with options ([#439](https://github.com/jlapenna/repo-tools/issues/439)) ([74c93bd](https://github.com/jlapenna/repo-tools/commit/74c93bddb58aeee09adb13ae55a19204e122eca4))
+* isolate skill eval runs and verify OpenCode loader targets ([#436](https://github.com/jlapenna/repo-tools/issues/436)) ([ecf780f](https://github.com/jlapenna/repo-tools/commit/ecf780f3da15d0d868165bd8ad0ac537f026045e))
+
+
+### Documentation
+
+* **skill-evals:** keep private draft exports outside Git ([445ac25](https://github.com/jlapenna/repo-tools/commit/445ac25dfc0902138d6ad7f8579cf52f1ac8e9ed))
+* **skill-evals:** keep raw conversation drafts outside Git ([#440](https://github.com/jlapenna/repo-tools/issues/440)) ([445ac25](https://github.com/jlapenna/repo-tools/commit/445ac25dfc0902138d6ad7f8579cf52f1ac8e9ed))
+
 ## [5.7.0](https://github.com/jlapenna/repo-tools/compare/v5.6.0...v5.7.0) (2026-12-23)
 
 
