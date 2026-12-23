@@ -1,6 +1,6 @@
 # Native skill-eval harnesses
 
-All five built-in runners consume the same committed `evals.json` prompts,
+All six built-in runners consume the same committed `evals.json` prompts,
 assertions and fixtures. Select the harness at invocation; eval documents do
 not select credentials, models or executable code.
 
@@ -9,12 +9,13 @@ not select credentials, models or executable code.
 | `claude` (default) | Stock `claude plugin eval` | Native Claude Code login or caller credential |
 | `codex` | Codex app-server, read-only dynamic tools | Caller-owned auth-only `CODEX_HOME`; rotating leases stay with the caller |
 | `opencode` | OpenCode ACP, isolated `HOME`/`XDG_*` + `OPENCODE_CONFIG_CONTENT` | Explicit provider configuration and named credential environment |
+| `pi` | Pi RPC in a fresh home and agent directory, with an explicit read-only extension | Explicit provider environment and optional isolated model definitions |
 | `goose` | Goose ACP | Explicit provider/model and native provider environment |
 | `antigravity` (`agy`) | Antigravity ACP with a fresh Gemini configuration root | Existing native application login directory, never a token copy |
 
 Installed binaries are prerequisites. Package installation does not install,
 log in to, upgrade or change defaults for these native applications. The native
-ACP clients require an explicit `--model` (or, for unattended callers,
+ACP clients and Pi require an explicit `--model` (or, for unattended callers,
 `REPO_SKILL_EVALS_MODEL`; a `--model` flag wins); the judge defaults to the same
 model. A model must be advertised by the native session and a model change
 must be acknowledged before a prompt is submitted. Case and judge use separate
@@ -46,6 +47,17 @@ needed environment names in comma-separated `REPO_EVAL_OPENCODE_ENV`; names
 must end in `KEY`, `TOKEN`, `HOST` or `URL`. Ambient OpenCode configuration,
 instructions, plugins and skills are excluded. No personal auth file is copied.
 
+Pi uses the installed `pi` binary (tested interface 1.11.0). Use exact
+`provider/model-id` values for `--model` and `--judge-model`. The runner checks
+Pi's selection before sending each prompt. List only required credential
+variables in `REPO_EVAL_PI_ENV` (comma-separated names ending in `KEY` or
+`TOKEN`). For custom providers set `REPO_EVAL_PI_MODELS` to the path of a
+trusted, credential-free Pi `models.json` with environment references.
+The runner excludes personal settings, sessions, built-in tools, MCP, project
+context and resource discovery. Only the case receives the bounded eval tools.
+Each judge runs with no tools. Pi cost estimates are treated as unknown for
+USD budgets. A budgeted run stops after one prompt with unknown cost.
+
 Goose receives a fresh `GOOSE_PATH_ROOT`, no configured extensions, and approve
 mode. Only this run's MCP read tools are preapproved; other permission requests
 are cancelled. The caller supplies `GOOSE_PROVIDER`, `GOOSE_MODEL` and the
@@ -61,7 +73,7 @@ is removed after the owned process exits. Override the application directory
 with `REPO_EVAL_ANTIGRAVITY_AUTH_DIR` when it is not
 `~/.gemini/antigravity-cli`.
 
-Override a binary explicitly with `REPO_EVAL_OPENCODE_BINARY`,
+Override a binary explicitly with `REPO_EVAL_PI_BINARY`, `REPO_EVAL_OPENCODE_BINARY`,
 `REPO_EVAL_GOOSE_BINARY` or `REPO_EVAL_ANTIGRAVITY_BINARY`.
 
 ## Tools and budgets

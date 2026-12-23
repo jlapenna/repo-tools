@@ -34,7 +34,7 @@ explicit targets, not inferred targets. These are source contracts, not runtime
 health checks.
 
 - `repo-skill-evals [--runner NAME] [--adapter EXECUTABLE] [--root DIR]... [--evals-root DIR]... [--skill NAME]... [--list | --dry-run] [--out DIR] [--runs N] [--trigger-only] [--json] [--report DIR] [--baseline FILE] [--max-age DAYS] [--no-carry] [--cache [DIR]] [--allow-gated-tools] [-- <runner options>]`
-  — score shared skill evals with the built-in Claude, Codex, OpenCode, Goose
+  — score shared skill evals with the built-in Claude, Codex, OpenCode, Goose, Pi
   or Antigravity runners, or a harness adapter ([adapter contract](docs/skill-eval-adapters.md)). It finds
   every `*/SKILL.md` below the roots, reads each skill's committed
   skill-creator `evals/evals.json` (or `<evals-root>/<skill>/evals.json`),
@@ -81,7 +81,10 @@ health checks.
   Codex (`$CODEX_HOME/hooks.json`), Claude Code
   (`$CLAUDE_CONFIG_DIR/settings.json`), and Antigravity
   (`$GEMINI_CONFIG_DIR/antigravity-cli/hooks.json`) hooks call, and installed
-  Codex, Claude, Antigravity, and OpenCode plugin versions. A missing `git` or
+  Codex, Claude, Antigravity, OpenCode and Pi plugin versions. For Pi it
+  checks the local repo-tools package in `$PI_CODING_AGENT_DIR/settings.json`
+  (default `~/.pi/agent/settings.json`) for the skills, extension and shared hook.
+  A missing `git` or
   `bash`, a missing command a hook calls, a shim or plugin install/script path
   that no longer exists, or an enabled Codex plugin with no installed version
   fails (exit 1, naming the exact dependency); other gaps, version drift
@@ -515,7 +518,7 @@ its references.
 
 The plugin bundles the auto-merge watcher and the `autonomous-work` stall
 monitor under `scripts/` (plus the OpenCode `session.idle` plugin under
-`opencode/`), so `github-ci-monitor`, `land-pr`, and `autonomous-work`
+`opencode/` and the Pi extension under `pi/`), so `github-ci-monitor`, `land-pr`, and `autonomous-work`
 continuation work in a plugin-only installation. The npm package exposes the
 same CLI implementations through `repo-watch-prs` and
 `repo-autonomous-work-hook` on `PATH`. Workflow runs use
@@ -535,6 +538,13 @@ setup scripts.
 | Claude Code | `claude plugin marketplace add /opt/repo-tools`, then `claude plugin install repo-tools@repo-tools`                                                                        |
 | Antigravity | `agy plugin install /opt/repo-tools/plugins/repo-tools`                                                                                                                    |
 | OpenCode    | Add `"/opt/repo-tools/plugins/repo-tools/skills"` to `skills` (or `skills.paths`) and `"file:///opt/repo-tools/plugins/repo-tools/opencode/autonomous-work.mjs"` to `plugin` in `opencode.json`. |
+| Pi          | `pi install /opt/repo-tools` registers the package root. Its `pi` manifest exposes the shared skills and extension together. |
+
+In Pi 1.11.0, invoke `/skill:autonomous-work <task>` to enable stall recovery
+on the current session branch. Reading a file or mentioning the skill does
+not activate it. The extension uses `agent_before_settle` to request a
+continuation through Pi after retries and queued messages have settled.
+It respects user revocation, the shared idle limit and hook disable switches.
 
 Claude Code loads both skills and the `autonomous-work` `Stop` and
 `UserPromptSubmit` hooks from its plugin manifest; Antigravity loads both skills
@@ -548,5 +558,5 @@ matrix in `plugins/manifests.test.mjs` protects this shared source layout.
 Repository-local documentation may retain its own protection policy and check
 names, but should link to these skills rather than mirror their bodies.
 
-The five built-in skill-eval runners (`claude`, `codex`, `opencode`, `goose`,
-`antigravity`) share committed cases. See [native harness setup and qualification](docs/skill-eval-native-harnesses.md).
+The six built-in skill-eval runners (`claude`, `codex`, `opencode`, `goose`,
+`antigravity`, `pi`) share committed cases. See [native harness setup and qualification](docs/skill-eval-native-harnesses.md).

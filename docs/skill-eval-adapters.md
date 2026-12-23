@@ -1,7 +1,7 @@
 # Harness adapters for shared skill evals
 
 Eval prompts, assertions, expected output and fixtures are independent of the
-execution harness. Claude Code, Codex, OpenCode, Goose and Antigravity are
+execution harness. Claude Code, Codex, OpenCode, Goose, Pi and Antigravity are
 built-in runners (see [native harness setup](skill-eval-native-harnesses.md)).
 Any other harness plugs into the same command through an executable adapter:
 
