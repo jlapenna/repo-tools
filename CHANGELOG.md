@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.7.0](https://github.com/jlapenna/repo-tools/compare/v5.6.0...v5.7.0) (2026-12-23)
+
+
+### Features
+
+* **skill-evals:** draft cases from corrections, grade literals and export Harbor tasks ([#434](https://github.com/jlapenna/repo-tools/issues/434)) ([8e30680](https://github.com/jlapenna/repo-tools/commit/8e306803016cbcbdda66014a685d2eb8e6f547f4))
+
 ## [5.6.0](https://github.com/jlapenna/repo-tools/compare/v5.5.0...v5.6.0) (2026-12-23)
 
 
