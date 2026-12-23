@@ -190,7 +190,8 @@ function openCodePlugin(home, add) {
       const plugins = parseJsonc(readFileSync(config, 'utf8'), errors, { allowTrailingComma: true })?.plugin;
       if (errors.length) { warn(config); continue; }
       if (!Array.isArray(plugins)) continue;
-      for (const entry of plugins) {
+      for (const plugin of plugins) {
+        const entry = Array.isArray(plugin) ? plugin[0] : plugin;
         if (typeof entry === 'string' && entry.startsWith('file:') && entry.endsWith(openCodeEntry)) check(config, fileURLToPath(entry));
       }
     } catch { warn(config); }

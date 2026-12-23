@@ -320,14 +320,26 @@ test('diagnoses Antigravity and OpenCode plugin installations and four-harness v
   // A direct file URL resolves the same version and fails when it disappears.
   rmSync(agyDir, { recursive: true });
   rmSync(loader);
-  writeFileSync(path.join(xdgConfig, 'opencode/opencode.jsonc'), `{\n  // "file:///missing/opencode/autonomous-work.mjs"\n  "plugin": ["${pathToFileURL(pinned)}",]\n}`);
-  const direct = check(runFour().json, 'plugin:opencode');
-  assert.equal(direct.status, 'ok');
-  assert.match(direct.detail, /^2\.0\.8 /);
+  const config = path.join(xdgConfig, 'opencode/opencode.jsonc');
+  const url = pathToFileURL(pinned).href;
+  const entries = [url, [url, { token: 'PRIVATE_OPTION' }]];
+  const diagnoseEntry = entry => {
+    writeFileSync(config, `{\n  // "file:///missing/opencode/autonomous-work.mjs"\n  "plugin": [${JSON.stringify(entry)},]\n}`);
+    const result = runFour();
+    assert.doesNotMatch(result.stdout, /PRIVATE_OPTION/);
+    return result;
+  };
+  for (const entry of entries) {
+    const direct = check(diagnoseEntry(entry).json, 'plugin:opencode');
+    assert.equal(direct?.status, 'ok');
+    assert.match(direct.detail, /^2\.0\.8 /);
+  }
   rmSync(pinned);
-  const brokenOpenCode = runFour();
-  assert.equal(brokenOpenCode.status, 1);
-  assert.equal(check(brokenOpenCode.json, 'plugin:opencode').status, 'fail');
+  for (const entry of entries) {
+    const broken = diagnoseEntry(entry);
+    assert.equal(broken.status, 1);
+    assert.equal(check(broken.json, 'plugin:opencode').status, 'fail');
+  }
 });
 
 test('Pi package paths resolve relative to settings and report drift and broken resources privately', () => {
