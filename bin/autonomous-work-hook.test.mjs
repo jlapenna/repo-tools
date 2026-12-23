@@ -1296,3 +1296,44 @@ test('a turn that only acknowledges loading autonomous-work is a stall, not a co
     assert.deepEqual(stop(done, 'done-1'), {});
   });
 });
+
+test('Pi requires an explicit expanded skill command and counts only branch-local continuations', async () => {
+  const { default: install } = await import('../plugins/repo-tools/pi/autonomous-work.mjs');
+  const branch = [], handlers = {};
+  install({
+    on: (name, handler) => { handlers[name] = handler; },
+    appendEntry: customType => branch.push({ type: 'custom', customType }),
+  });
+  const ctx = { sessionManager: { getBranch: () => branch }, hasPendingMessages: () => false };
+  const settle = () => handlers.agent_before_settle({ entries: [] }, ctx);
+  const message = (role, text, stopReason = 'stop') =>
+    branch.push({ type: 'message', message: { role, content: [{ type: 'text', text }], stopReason } });
+  const prompt = '<skill name="autonomous-work" location="/skills/autonomous-work/SKILL.md">\nbody\n</skill>\n\nFix it';
+  const stall = () => message('assistant', 'Would you like me to continue?');
+  for (const text of [prompt, 'inspect autonomous-work/SKILL.md', 'keep going']) {
+    handlers.input({ source: 'interactive', text });
+    handlers.before_agent_start({ prompt: text });
+    message('user', text);
+    stall();
+    assert.equal(settle(), undefined);
+  }
+  handlers.input({ source: 'rpc', text: '/skill:autonomous-work Fix it' });
+  handlers.before_agent_start({ prompt });
+  message('user', prompt);
+  message('assistant', '', 'error');
+  assert.equal(settle(), undefined);
+  for (let i = 0; i < 3; i++) {
+    stall();
+    const result = settle();
+    assert.equal(result?.continue, true);
+    branch.push(...result.entries);
+  }
+  stall();
+  assert.equal(settle(), undefined);
+  message('toolResult', 'ok');
+  stall();
+  assert.equal(settle()?.continue, true);
+  message('user', 'stop');
+  stall();
+  assert.equal(settle(), undefined);
+});

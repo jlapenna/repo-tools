@@ -54,10 +54,12 @@ import { parse } from 'yaml';
 import { createHash } from 'node:crypto';
 import { beginRun, finishRun, findRuns, historyRoot } from './eval-history.mjs';
 import { archiveRun, archiveConfig, remoteFind } from './eval-history-remote.mjs';
-import { HARNESSES, nativeBinary, nativeConfiguration, parseOptions as acpOptions } from './skill-evals-acp.mjs';
+import { HARNESSES as ACP_HARNESSES, nativeBinary, nativeConfiguration, parseOptions as nativeOptions } from './skill-evals-acp.mjs';
+import { piOptions } from './skill-evals-pi.mjs';
 import { parseOptions as codexOptions } from './skill-evals-codex.mjs';
 import { describeAdapter, normalizeAdapterResult, writeAdapterRequest } from './skill-evals-adapter.mjs';
 
+const HARNESSES = [...ACP_HARNESSES, 'pi'];
 const SKIP_DIRS = new Set(['node_modules', '.git', 'results', '.venv', 'dist', 'build']);
 const MAX_DEPTH = 8;
 const DEFAULT_TOOLS = ['Skill', 'Read', 'Glob', 'Grep'];
@@ -737,9 +739,22 @@ export function main(argv, { log = console.log, warn = console.error, spawn = sp
   }
   if (!withEvals.length) throw new Error(`none of the ${skills.length} skills has an evals.json; use --list to see them`);
   const adapter = options.adapter ? describeAdapter(options.adapter, options.runner, exec, options.passthrough) : null;
-  const runnerOptions = !adapter && options.runner === 'codex' ? codexOptions(options.passthrough) : !adapter && HARNESSES.includes(options.runner) ? acpOptions(options.passthrough) : null;
-  const claudeVersion = adapter ? `${options.runner} ${adapter.descriptor.version}` : probe(exec, HARNESSES.includes(options.runner) ? nativeBinary(options.runner) : options.runner, ['--version'], undefined);
-  const planned = planCases(withEvals, options, { claudeVersion, model: adapter?.identity.model ?? runnerOptions?.model ?? modelOf(options.passthrough), toolsVersion: toolsVersion(), ablation: ablationOf(options.passthrough), ...(adapter ? { runner: options.runner, judgeModel: adapter.identity.judgeModel, adapter: adapter.identity } : runnerOptions ? {runner: options.runner, judgeModel: runnerOptions.judgeModel, ...(HARNESSES.includes(options.runner) ? { native: nativeConfiguration(options.runner) } : {})} : {}) });
+  const native = !adapter && HARNESSES.includes(options.runner);
+  const parseRunner = options.runner === 'pi' ? piOptions : nativeOptions;
+  const runnerOptions = native ? parseRunner(options.passthrough)
+    : !adapter && options.runner === 'codex' ? codexOptions(options.passthrough) : null;
+  const claudeVersion = adapter ? `${options.runner} ${adapter.descriptor.version}`
+    : probe(exec, native ? nativeBinary(options.runner) : options.runner, ['--version'], undefined);
+  const piModels = native && options.runner === 'pi' && process.env.REPO_EVAL_PI_MODELS
+    ? path.resolve(process.env.REPO_EVAL_PI_MODELS) : null;
+  const identity = adapter?.identity ?? runnerOptions;
+  const planned = planCases(withEvals, options, {
+    claudeVersion, model: identity?.model ?? modelOf(options.passthrough),
+    toolsVersion: toolsVersion(), ablation: ablationOf(options.passthrough),
+    ...(identity ? { runner: options.runner, judgeModel: identity.judgeModel } : {}),
+    ...(adapter ? { adapter: adapter.identity } : {}),
+    ...(native ? { native: piModels ? { models: sha256(readFileSync(piModels)) } : nativeConfiguration(options.runner) } : {}),
+  });
   const startedAt = now();
   const sources = [baseline?.cases ?? [], options.cache ? readCache(options.cache, planned) : []];
   const carried = options.carry ? carryForward(planned, sources, startedAt, options.maxAgeDays) : new Map();
@@ -796,7 +811,13 @@ export function main(argv, { log = console.log, warn = console.error, spawn = sp
   const ownsRunnerTemp = !adapter && options.runner === 'claude' && !options.passthrough.includes('--keep-temp');
   const requestFile = path.join(outDir, 'adapter-request.json'), adapterResultFile = path.join(outDir, 'adapter-result.json');
   const adapterRequest = adapter ? writeAdapterRequest(requestFile, plugin, toRun, options, adapter, buildCase, criteria) : null;
-  const command = adapter ? [adapter.command, [requestFile, adapterResultFile]] : options.runner === 'codex' ? [process.execPath, [fileURLToPath(new URL('./skill-evals-codex.mjs', import.meta.url)), plugin, resultsFile, ...options.passthrough]] : HARNESSES.includes(options.runner) ? [process.execPath, [fileURLToPath(new URL('./skill-evals-acp.mjs', import.meta.url)), options.runner, plugin, resultsFile, ...options.passthrough]] : ['claude', ['plugin', 'eval', plugin, '--trust-plugin', '--no-publish', '--keep-temp', '--json', resultsFile, '--output-dir', path.join(outDir, 'results'), ...options.passthrough.filter(a => a !== '--keep-temp')]];
+  const acp = ACP_HARNESSES.includes(options.runner);
+  const command = adapter ? [adapter.command, [requestFile, adapterResultFile]]
+    : native || options.runner === 'codex' ? [process.execPath, [
+      fileURLToPath(new URL(`./skill-evals-${acp ? 'acp' : options.runner}.mjs`, import.meta.url)),
+      ...(acp ? [options.runner] : []), plugin, resultsFile, ...options.passthrough,
+    ]] : ['claude', ['plugin', 'eval', plugin, '--trust-plugin', '--no-publish', '--keep-temp', '--json',
+      resultsFile, '--output-dir', path.join(outDir, 'results'), ...options.passthrough.filter(a => a !== '--keep-temp')]];
   if (options.dryRun) {
     log(`${manifest.cases.length} cases for ${toRun.length} skills written under ${plugin} (${countLine})\n${command[0]} ${command[1].map((a) => (/\s/.test(a) ? JSON.stringify(a) : a)).join(' ')}`);
     return 0;
@@ -818,6 +839,7 @@ export function main(argv, { log = console.log, warn = console.error, spawn = sp
     // The nested runner is non-interactive; the parent session's marker would only make it refuse to start.
     const env = Object.fromEntries(Object.entries(process.env).filter(([key]) => key !== 'CLAUDECODE'));
     // The runner's own progress lines stay out of --json output; they are kept in runner.log instead.
+    if (piModels) env.REPO_EVAL_PI_MODELS = piModels;
     run = spawn(command[0], command[1], { cwd: plugin, stdio: ['ignore', options.json ? 'pipe' : 'inherit', 'inherit'], env, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...(adapter ? { timeout: Math.min(2147483647, 10000 + adapterRequest.cases.reduce((ms, c) => ms + c.runs * c.timeoutSeconds * 1000, 0)) } : {}) });
     if (run.error) throw new Error(`could not run evaluator: ${run.error.message}`);
     if (options.json && run.stdout) writeFileSync(path.join(outDir, 'runner.log'), run.stdout);
