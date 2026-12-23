@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.6.0](https://github.com/jlapenna/repo-tools/compare/v5.5.0...v5.6.0) (2026-12-23)
+
+
+### Features
+
+* support Pi skills, autonomous work, diagnostics and native evals ([#432](https://github.com/jlapenna/repo-tools/issues/432)) ([a5332e0](https://github.com/jlapenna/repo-tools/commit/a5332e01a296f0aaeb5e3c8d74cae8117ce6bdc9))
+
+
+### Documentation
+
+* reconcile runner, skill and command-location claims with code ([#431](https://github.com/jlapenna/repo-tools/issues/431)) ([6b134b2](https://github.com/jlapenna/repo-tools/commit/6b134b2017592078929ce315bfc147569502b9b2))
+
 ## [5.5.0](https://github.com/jlapenna/repo-tools/compare/v5.4.0...v5.5.0) (2026-12-22)
 
 
