@@ -1039,3 +1039,67 @@ test('adapter grades the actual response locally alongside the remote rubric', t
   const grades = result.cases.find(c => c.name.startsWith('oncall--')).arms.with[0].graders;
   assert.deepEqual(grades.map(g => g.passed), [true, true, false, true]);
 });
+
+test('weekly discovery follows cursors and returns only safe, deduplicated review references', async t => {
+  const { discover } = await import('./skill-evals-discover.mjs');
+  const { root } = fixture(t);
+  const out = path.join(root, 'drafts.json'), now = Date.parse('2026-12-20T12:00:00Z');
+  const item = id => ({ id: 'conversation:' + id, updated_at: new Date(now).toISOString() });
+  const transcript = [
+    { role: 'user', content: 'older request' },
+    { role: 'assistant', content: 'older answer', timestamp: '2026-11-02' },
+    { role: 'user', content: 'No, outside window', timestamp: '2026-11-03' },
+    { role: 'user', content: 'private git request', timestamp: '2026-12-13T11:59:58Z' },
+    { role: 'action', content: 'sensitive command', timestamp: '2026-12-13T11:59:58Z' },
+    { role: 'assistant', content: 'sensitive answer', timestamp: '2026-12-13T11:59:59Z' },
+    { role: 'user', content: 'No, preserve private staged files', timestamp: '2026-12-13T12:00:00' },
+  ].map(e => JSON.stringify(e)).join('\n');
+  const reads = [], output = [];
+  const client = { async get(url, opts) {
+    if (url !== '/documents') {
+      reads.push(url);
+      return { original_text: transcript };
+    }
+    if (opts.query.cursor === 'next') return { items: [item(1), item(2)], next_cursor: null };
+    return { items: [
+      item(1), { ...item(3), document_metadata: { lcars_run_id: 'fleet' } },
+    ], next_cursor: 'next' };
+  } };
+  const run = args => discover(args, { log: report => output.push(report), client, now });
+  await run([]);
+  assert.deepEqual(reads, ['/documents/conversation%3A1', '/documents/conversation%3A2']);
+  assert.equal(existsSync(out), false);
+  await run(['--days', '30', '--out', out]);
+  assert.equal(statSync(out).mode & 0o777, 0o600);
+  const draft = JSON.parse(readFileSync(out, 'utf8'));
+  assert.equal(draft.evals.length, 1);
+  assert.equal(draft.evals[0].prompt, 'private git request');
+  assert.ok(output.every(s => s.includes(draft.evals[0].name + ' (checkout)')));
+  assert.doesNotMatch(output.join(''), /sensitive|private|conversation:/);
+  assert.doesNotMatch(JSON.stringify(draft), /sensitive answer/);
+  await assert.rejects(run(['--out', out]), /EEXIST/);
+});
+
+test('discovery distinguishes idle from incomplete and never leaks a failed response', async t => {
+  const { discover } = await import('./skill-evals-discover.mjs');
+  const { root } = fixture(t);
+  const out = path.join(root, 'draft.json');
+  const now = Date.now(), item = { id: 'conversation:a', updated_at: new Date(now).toISOString() };
+  const run = (page, text) => discover(['--out', out], { now, client: {
+    async get(url) {
+      if (url === '/documents') return page;
+      if (!text) throw Error('sensitive upstream error');
+      return { original_text: text };
+    },
+  }, log() {} });
+  const page = { items: [item], next_cursor: null };
+  await assert.rejects(run(page), { message: 'Incomplete conversation retrieval. No drafts published.' });
+  await assert.rejects(run(page, 'private malformed JSON'), /unreadable 1/);
+  await assert.rejects(run(page, '{"role":"human","content":"private","timestamp":"2026-12-13T12:00:00Z"}'), /unreadable 1/);
+  await assert.rejects(run(page, '{"role":"user","content":"invalid timestamp","timestamp":"bad"}'), /unreadable 1/);
+  await assert.rejects(run({ ...page, items: [{ ...item, text_length: 3000000 }] }), /oversized 1/);
+  await assert.rejects(run({ ...page, next_cursor: 'repeat' }, '{"role":"user","content":"test"}'), /Incomplete/);
+  assert.equal(existsSync(out), false);
+  await run({ ...page, items: [{ ...item, updated_at: '2020-01-01T00:00:00Z' }] });
+  assert.deepEqual(JSON.parse(readFileSync(out, 'utf8')).evals, []);
+});

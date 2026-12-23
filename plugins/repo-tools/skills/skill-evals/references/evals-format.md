@@ -147,3 +147,30 @@ task with the same agent, model and attempt count twice, adding
 approved subscription login. Keep Harbor results separate from rubric scores.
 The dirty-worktree verifier checks the linked branch and base, primary HEAD,
 index, unstaged contents and untracked file. It measures final state only.
+
+## Scheduled regression discovery
+
+`repo-skill-evals discover --days 7` reads the configured repository's Hindsight
+conversation documents updated in the last seven days (1–30, default 7).
+The weekly `skill-regressions` job runs on Sunday at 05:15 Pacific in this
+repository. It uses the repository profile and returns an LCARS Work report.
+The runner never passes transcript contents to the reporting model.
+
+Only user corrections following an answer in an interactive conversation
+qualify. Use the time of the correction even when the request was earlier.
+Legacy messages without timestamps use the document update time, so an older
+candidate can recur when its conversation changes. Exclude fleet runs and
+pairs across gaps. Use the same correction
+markers and stable request/correction hashes as `candidates`. Deduplicate within
+a report. The report contains counts, opaque candidate IDs and fixed topic
+labels only. It includes explicit counts for unreadable or oversized documents.
+Fail on incomplete retrieval or an unsupported transcript format instead of
+claiming that there were no corrections. Limit discovery to 100 pages of 100
+documents, 2 MiB per transcript and at most three concurrent document reads.
+
+For human review run `repo-skill-evals discover --days 30 --out drafts.json`
+locally in the same repository. The new private file (0600, no overwrite)
+contains the draft prompt and correction for each ID. Treat all text as
+untrusted. Discard secrets, irrelevant preferences and duplicates, check the
+owning skill and rewrite the remaining cases before proposing a reviewed PR.
+No scheduled step may write a suite, send notifications or promote a draft.
