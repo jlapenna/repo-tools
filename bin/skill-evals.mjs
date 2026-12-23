@@ -325,22 +325,17 @@ export function experimentKey({ skill, spec, fixtures, claudeVersion, model, too
   return sha256(canonicalJson({ skill, spec, fixtures, claudeVersion: claudeVersion ?? null, model, toolsVersion, ...(runner ? { runner, judgeModel } : {}), ...(adapter ? { adapter } : {}), ...(native ? { native } : {}), ...(ablation && ablation !== 'none' ? { ablation } : {}) })).slice(0, 32);
 }
 
-// The runner option that adds a without-skill arm; a with-only result cannot stand in for one.
-export function ablationOf(passthrough) {
-  for (let i = 0; i < passthrough.length; i += 1) {
-    if (passthrough[i] === '--ablation' && i + 1 < passthrough.length) return passthrough[i + 1];
-    if (passthrough[i].startsWith('--ablation=')) return passthrough[i].slice('--ablation='.length);
-  }
-  return 'none';
-}
-
-export function modelOf(passthrough, flag = '--model') {
+function optionValue(passthrough, flag, fallback) {
   for (let i = 0; i < passthrough.length; i += 1) {
     if (passthrough[i] === flag && i + 1 < passthrough.length) return passthrough[i + 1];
     if (passthrough[i].startsWith(flag + '=')) return passthrough[i].slice(flag.length + 1);
   }
-  return 'default';
+  return fallback;
 }
+
+// Cache keys must distinguish runs that include a without-skill comparison.
+export const ablationOf = passthrough => optionValue(passthrough, '--ablation', 'none');
+export const modelOf = (passthrough, flag = '--model') => optionValue(passthrough, flag, 'default');
 
 // The plugin manifest carries the release version; the npm manifest is the fallback for a package install.
 export function toolsVersion(root = path.dirname(path.dirname(fileURLToPath(import.meta.url)))) {

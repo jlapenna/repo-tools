@@ -57,7 +57,8 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ type: 'tool_execution_end', toolName: 'Skill', toolCallId: 'a', result, isError: false });
     await assert.rejects(tools.Read.execute('b', { path: '/etc/passwd' }), /limit exceeded|outside/);
   }
-  if (tools.Read && !tools.Skill && model === 'visibility') {
+  if (model === 'visibility') {
+    assert.deepEqual(Object.keys(tools), ['Read']);
     const fixture = await tools.Read.execute('a', { path: 'resources/probe.log' });
     assert.equal(fixture.content[0].text, 'fixture');
     const skill = tools.Read.execute('b', { path: 'skills/example/SKILL.md' });
