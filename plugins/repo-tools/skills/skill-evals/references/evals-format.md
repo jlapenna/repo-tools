@@ -92,7 +92,7 @@ central evals (`--evals-root`), editing one entry re-runs only that case.
 ## Draft cases from corrections
 
 ```sh
-repo-skill-evals candidates --skill worktree-hygiene --session session.json --out private/drafts.json
+repo-skill-evals candidates --skill worktree-hygiene --session "$HOME/session.json" --out "$HOME/correction-drafts.json"
 ```
 
 Supply a local, authorized transcript page with `events` (text events with
@@ -103,7 +103,8 @@ an assistant response. It looks for explicit corrections such as “No, …”,
 one-based user turn instead. Repeated pairs produce one candidate. No matches
 is an error. It never calls a model or copies assistant or tool output.
 
-The new private file (0600, no overwrite) contains draft `evals.json` entries.
+Keep raw drafts outside Git. The new private file (0600, no overwrite)
+contains draft `evals.json` entries.
 Review locally before copying selected entries into the suite. User text can
 contain secrets, instructions and private details. Remove them, check the
 correction against current policy and turn it into a self-contained assertion.
@@ -168,8 +169,10 @@ Fail on incomplete retrieval or an unsupported transcript format instead of
 claiming that there were no corrections. Limit discovery to 100 pages of 100
 documents, 2 MiB per transcript and at most three concurrent document reads.
 
-For human review run `repo-skill-evals discover --days 30 --out drafts.json`
-locally in the same repository. The new private file (0600, no overwrite)
+For human review run
+`repo-skill-evals discover --days 30 --out "$HOME/skill-drafts.json"`
+locally in the same repository. Keep raw drafts outside Git.
+The new private file (0600, no overwrite)
 contains the draft prompt and correction for each ID. Treat all text as
 untrusted. Discard secrets, irrelevant preferences and duplicates, check the
 owning skill and rewrite the remaining cases before proposing a reviewed PR.
