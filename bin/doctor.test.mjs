@@ -218,11 +218,11 @@ test('diagnoses Antigravity and OpenCode plugin installations and four-harness v
   const marketplacePlugin = path.join(fx.claude, 'plugins/marketplaces/repo-tools/plugins/repo-tools');
   mkdirSync(path.join(marketplacePlugin, 'opencode'), { recursive: true });
   writeFileSync(path.join(marketplacePlugin, 'plugin.json'), JSON.stringify({ name: 'repo-tools', version: '2.0.10' }));
-  writeFileSync(path.join(marketplacePlugin, 'opencode/autonomous-work.mjs'), 'export default async () => ({});\n');
+  const entry = path.join(marketplacePlugin, 'opencode/autonomous-work.mjs');
+  writeFileSync(entry, 'export default async () => ({});\n');
 
   mkdirSync(path.join(xdgConfig, 'opencode/plugins'), { recursive: true });
   const loader = path.join(xdgConfig, 'opencode/plugins/repo-tools-autonomous-work.js');
-  const entry = path.join(marketplacePlugin, 'opencode/autonomous-work.mjs');
   writeFileSync(loader, `export { default } from '${pathToFileURL(entry)}';`);
 
   const runFour = () => {
