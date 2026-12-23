@@ -44,11 +44,14 @@ health checks.
   `--list` reports coverage without running anything; `--trigger-only`
   keeps just the skill-fired grader at three turns. Runs and judges are
   real model calls on the caller's account; pass `-- --max-cost-usd N` to
-  bound them. `--report DIR` writes `DIR/report.md` (a Markdown job report
+  bound them. Each run stages a fresh wrapper and results. If `--out DIR`
+  already contains files, the run uses a new subdirectory of `DIR` and
+  leaves the existing files intact. The summary names the run directory
+  (`out` in JSON). `--report DIR` writes `DIR/report.md` (a Markdown job report
   with the table, uncovered skills, errored runs and failed-case evidence)
   and `DIR/result.json` (`{ report, complete, data }`) for automation;
   `--baseline FILE` compares with a previous `result.json` and lists
-  regressions first. Each case gets an experiment key (skill files, case
+  regressions first. Each case gets an experiment key (all copied skills including named companions, case
   spec, fixtures, harness/adapter version, case and judge model, repo-tools version); a case whose
   key matches a baseline result younger than `--max-age` days (default 28)
   is carried forward instead of re-run, and inference is not invoked when every
@@ -89,7 +92,10 @@ health checks.
   Codex (`$CODEX_HOME/hooks.json`), Claude Code
   (`$CLAUDE_CONFIG_DIR/settings.json`), and Antigravity
   (`$GEMINI_CONFIG_DIR/antigravity-cli/hooks.json`) hooks call, and installed
-  Codex, Claude, Antigravity, OpenCode and Pi plugin versions. For Pi it
+  Codex, Claude, Antigravity, OpenCode and Pi plugin versions. For OpenCode
+  it checks direct file URLs and statically identifiable loader targets
+  without executing plugin code. A missing target fails the check. A loader
+  whose target cannot be determined produces a warning. For Pi it
   checks the local repo-tools package in `$PI_CODING_AGENT_DIR/settings.json`
   (default `~/.pi/agent/settings.json`) for the skills, extension and shared hook.
   A missing `git` or
