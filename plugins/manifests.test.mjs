@@ -1,8 +1,9 @@
-// Protected contract: repo-tools has one source layout consumed by four agent
+// Protected contract: repo-tools has one source layout consumed by five agent
 // runtimes — Claude Code and Antigravity install its plugin manifests and Stop
 // hooks, Codex installs its plugin manifest for skills and calls
 // `repo-autonomous-work-hook --harness codex` from `$CODEX_HOME/hooks.json`,
-// while OpenCode loads its configured skill directory and server plugin. A
+// OpenCode loads its configured skill directory and server plugin, and Pi
+// uses the package manifest for both skills and its extension. A
 // broken manifest, hook path, or mismatched skill set fails provider setup
 // fleet-wide without any other check noticing. Consumer: `pnpm test` in ci.yml.
 import assert from 'node:assert/strict';
@@ -208,4 +209,13 @@ test('repo-tools plugin wires the autonomous-work stall hook across Claude Code,
   });
   assert.equal(dreamHelp.status, 0, dreamHelp.stderr);
   assert.match(dreamHelp.stdout, /^Usage: repo-hindsight-dream/m);
+});
+
+test('Pi ships the shared skill tree, extension and hook in the npm package', async () => {
+  const { pi, files } = readJson('package.json');
+  assert.deepEqual(pi.skills, ['./plugins/repo-tools/skills']);
+  assert.deepEqual(pi.extensions, ['./plugins/repo-tools/pi/autonomous-work.mjs']);
+  for (const dir of ['skills', 'pi', 'scripts']) assert.ok(files.includes(`plugins/repo-tools/${dir}`));
+  const extension = await import(join(root, pi.extensions[0]));
+  assert.equal(typeof extension.default, 'function');
 });

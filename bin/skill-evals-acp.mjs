@@ -31,12 +31,12 @@ export function parseOptions(args, env = process.env) {
     else if (a === '--threshold') out.threshold = Number(value());
     else if (a === '--case') out.case = value();
     else if (a === '-j' || a === '--concurrency') out.concurrency = Number(value());
-    else if (a === '--ablation') { out.ablation = value(); if (!['none', 'with-without'].includes(out.ablation)) throw Error('Native ACP evals support --ablation none or with-without'); }
+    else if (a === '--ablation') { out.ablation = value(); if (!['none', 'with-without'].includes(out.ablation)) throw Error('Native evals support --ablation none or with-without'); }
     else if (a !== '--keep-temp') throw Error(`Unsupported native eval option: ${a}`);
   }
   // Unattended callers (LCARS recipe profiles) select the model by environment.
   out.model ??= env.REPO_SKILL_EVALS_MODEL || undefined;
-  if (!out.model) throw Error('Native ACP evals require an explicit --model or REPO_SKILL_EVALS_MODEL');
+  if (!out.model) throw Error('Native evals require an explicit --model or REPO_SKILL_EVALS_MODEL');
   out.judgeModel ??= out.model;
   // A caller whose native login is billed by subscription quota (LCARS Antigravity
   // jobs) declares it: no USD usage exists, so a USD cap cannot be enforced. The

@@ -95,6 +95,53 @@ function pluginScriptPaths(file) {
   return [...found].sort();
 }
 
+// Pi records local package paths relative to its settings file. Never import
+// an extension or print configuration values while inspecting the install.
+function piPlugin(home, env, add) {
+  const dir = env.PI_CODING_AGENT_DIR || path.join(home, '.pi', 'agent');
+  const settings = path.join(dir, 'settings.json');
+  if (!existsSync(settings)) return null;
+  let packages;
+  try {
+    packages = JSON.parse(readFileSync(settings, 'utf8')).packages;
+  } catch {
+    add('plugin:pi', 'warn', 'Cannot parse Pi settings.json');
+    return null;
+  }
+  for (const entry of Array.isArray(packages) ? packages : []) {
+    const source = typeof entry === 'string' ? entry : entry?.source;
+    if (typeof source !== 'string') continue;
+    const npm = /^npm:@jlapenna\/repo-tools(?:@|$)/.test(source);
+    if (!npm && /^[a-z]+:/i.test(source)) continue;
+    const root = npm ? path.join(dir, 'npm/node_modules', manifest.name)
+      : source.startsWith('~/') ? path.resolve(home, source.slice(2)) : path.resolve(dir, source);
+    let pkg;
+    try {
+      pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+    } catch {
+      if (!npm && path.basename(root) !== 'repo-tools') continue;
+      add('plugin:pi', 'fail', `stale: missing or invalid ${root}/package.json`);
+      return null;
+    }
+    if (pkg?.name !== manifest.name) continue;
+    const plugin = './plugins/repo-tools';
+    const extension = `${plugin}/pi/autonomous-work.mjs`;
+    const skills = `${plugin}/skills`;
+    const required = [extension, `${plugin}/scripts/repo-autonomous-work-hook.mjs`, `${skills}/autonomous-work/SKILL.md`];
+    const missing = required.find(file => !statSync(path.join(root, file), { throwIfNoEntry: false })?.isFile());
+    if (missing || !pkg.pi?.skills?.includes?.(skills) || !pkg.pi?.extensions?.includes?.(extension)) {
+      add('plugin:pi', 'fail', `stale: ${root} missing ${missing ?? 'Pi package resources'}`);
+      return null;
+    }
+    const filtered = entry.skills || entry.extensions;
+    const version = typeof pkg.version === 'string' ? pkg.version : null;
+    add('plugin:pi', filtered || !version ? 'warn' : 'ok',
+      `${version ?? 'unknown version'} at ${root}${filtered ? ' (check Pi resource filters)' : ''}`);
+    return version;
+  }
+  return null;
+}
+
 function readPluginVersion(pluginDir) {
   for (const rel of ['plugin.json', '.claude-plugin/plugin.json', '../../package.json']) {
     const candidate = path.join(pluginDir, rel);
@@ -319,6 +366,7 @@ export function diagnose({ env = process.env, cwd = process.cwd() } = {}) {
     ['claude', newest(claudeVersions)],
     ['antigravity', agyVersion],
     ['opencode', opencodeVersion],
+    ['pi', piPlugin(home, env, add)],
   ].filter(([, version]) => Boolean(version));
   if (new Set(installedVersions.map(([, version]) => version)).size > 1) {
     add('plugin:versions', 'warn', installedVersions.map(([name, version]) => `${name} has ${version}`).join(', '));

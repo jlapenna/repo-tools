@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Lifecycle Stop / idle hook for sessions granted autonomy via the
-// autonomous-work skill. Supports Claude Code, Codex, OpenCode, and
+// autonomous-work skill. Supports Claude Code, Codex, OpenCode, Pi, and
 // Antigravity from one shared, dependency-free ESM implementation.
 import { createHash } from 'node:crypto';
 import {
@@ -855,7 +855,7 @@ export function evaluateConversation({
   };
 }
 
-function isHookDisabled(env = process.env) {
+export function isHookDisabled(env = process.env) {
   const flag = String(env.REPO_AUTONOMOUS_WORK_HOOK ?? '').trim().toLowerCase();
   if (flag === '0' || flag === 'false' || flag === 'off' || flag === 'no') return true;
   if (env.REPO_SKILL_EVALS_ACTIVE === '1') return true;

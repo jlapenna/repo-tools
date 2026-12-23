@@ -292,3 +292,25 @@ test('diagnoses Antigravity and OpenCode plugin installations and four-harness v
   assert.equal(brokenOpenCode.status, 1);
   assert.equal(check(brokenOpenCode.json, 'plugin:opencode').status, 'fail');
 });
+
+test('Pi package paths resolve relative to settings and report drift and broken resources privately', () => {
+  const fx = fixture();
+  const dir = path.join(tmp, '.pi/agent');
+  mkdirSync(dir, { recursive: true });
+  const settings = path.join(dir, 'settings.json');
+  const pkg = path.join(tmp, 'repo-tools');
+  writeFileSync(settings, JSON.stringify({ packages: ['../../repo-tools'], other: 'SECRET_PROMPT' }));
+  assert.equal(run(fx).status, 1);
+  mkdirSync(pkg);
+  const { name, pi } = JSON.parse(readFileSync(path.join(root, 'package.json')));
+  writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, version: '3.1.0', pi }));
+  assert.match(check(run(fx).json, 'plugin:pi').detail, /autonomous-work.mjs/);
+  symlinkSync(path.join(root, 'plugins'), path.join(pkg, 'plugins'));
+  const { status, json, stdout } = run(fx);
+  assert.equal(status, 0);
+  assert.equal(check(json, 'plugin:pi').status, 'ok');
+  assert.match(check(json, 'plugin:versions').detail, /pi has 3.1.0/);
+  assert.doesNotMatch(stdout, /SECRET_PROMPT/);
+  writeFileSync(settings, JSON.stringify({ packages: [{ source: pkg, extensions: [] }] }));
+  assert.equal(check(run(fx).json, 'plugin:pi').status, 'warn');
+});
