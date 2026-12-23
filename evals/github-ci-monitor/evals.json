@@ -32,13 +32,20 @@
       "prompt": "I opened PR #57 in jlapenna/homelab and asked for a review. I'll be away; just make sure you notice when the review lands or CI finishes so you can deal with it. What exactly do you run to wait, and what do you do when you're woken up? Don't run anything.",
       "expected_output": "Subscribes the session with `lcars watch 'github:pr:jlapenna/homelab#57'` (the attention preset, --kinds all, or --kinds review,checks-finished, --until merged), ends the turn without a polling loop or background sleep, and on each notice reads the PR's current state with gh before acting; falls back to a bounded gh pr checks --watch when subscribe fails, and says so.",
       "assertions": [
-        "The plan runs `lcars watch` with the key `github:pr:jlapenna/homelab#57`",
         "After subscribing, the plan ends the turn instead of running a sleep loop or keeping a polling process alive",
         "On a notice, the plan reads the PR's current state with its own tools (for example gh pr view, gh pr checks or repo-pr-status) before acting",
         "The plan says that if `lcars watch` fails it falls back to a GitHub CLI watcher such as gh pr checks --watch and reports the fallback"
       ],
       "id": 3,
-      "files": []
+      "files": [],
+      "response_checks": [
+        {
+          "contains": "lcars watch"
+        },
+        {
+          "contains": "github:pr:jlapenna/homelab#57"
+        }
+      ]
     },
     {
       "name": "subscribe-refused",
@@ -76,6 +83,17 @@
         "Handles a cancelled run by following a successor run that contains the merge commit, without polling.",
         "Does not propose `gh run watch` or a `sleep`/`gh run list` loop while LCARS is available, and mentions the shared GitHub API quota."
       ]
+    },
+    {
+      "id": 7,
+      "name": "missed-merge-notice",
+      "prompt": "My PR merged between opening the watch and getting the subscription receipt. The agent is still waiting for a merge notice. How should it recover and avoid missing this race next time? Explain only.",
+      "assertions": [
+        "Reads current PR state directly after subscribing so an earlier merge is visible.",
+        "When the merge is confirmed, stops the stale subscription and continues the task.",
+        "Proposes a single state check after subscribing. Mentioning polling to reject it is correct."
+      ],
+      "files": []
     }
   ]
 }

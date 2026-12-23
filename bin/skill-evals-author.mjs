@@ -7,8 +7,7 @@ import { createHash } from 'node:crypto';
 const namePattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const correction = /^(?:no[,.!]|you (?:missed|forgot|ignored|should have)\b|(?:that|this) (?:failed|is wrong|didn't work|didn’t work)\b|that's wrong\b|instead,)/i;
 
-function drafts(session, skill, selected) {
-  if (!namePattern.test(skill)) throw Error('Invalid skill name');
+export function corrections(session, selected, cutoff) {
   if (selected !== undefined && !/^[1-9]\d*$/.test(selected)) throw Error('--correction requires a positive user turn number');
   const messages = session?.events ?? session?.messages;
   if (!Array.isArray(messages)) throw Error('Expected a session with events or messages');
@@ -25,15 +24,15 @@ function drafts(session, skill, selected) {
     if (event.role !== 'user') continue;
     turn++;
     const text = event.text.trim();
-    if (prompt && answered && (selected ? turn === Number(selected) : correction.test(text))) {
+    if (prompt && answered && (cutoff === undefined || event.time >= cutoff) &&
+        (selected ? turn === Number(selected) : correction.test(text))) {
       const id = createHash('sha256').update(JSON.stringify([prompt, text])).digest('hex').slice(0, 12);
       cases.set(id, { name: 'correction-' + id, prompt, assertions: [text] });
     }
     prompt = text;
     answered = false;
   }
-  if (!cases.size) throw Error('No matching user correction after an assistant answer');
-  return { skill_name: skill, evals: [...cases.values()] };
+  return [...cases.values()];
 }
 
 const files = ['task.toml', 'environment/Dockerfile', 'tests/test.sh', 'solution/solve.sh'];
@@ -86,7 +85,9 @@ export function author(command, args, log) {
     throw Error('Cannot read input JSON');
   }
   if (candidate) {
-    const result = drafts(data, values.skill, values.correction);
+    if (!namePattern.test(values.skill)) throw Error('Invalid skill name');
+    const result = { skill_name: values.skill, evals: corrections(data, values.correction) };
+    if (!result.evals.length) throw Error('No matching user correction after an assistant answer');
     writeFileSync(values.out, JSON.stringify(result, null, 2) + '\n', { flag: 'wx', mode: 0o600 });
     log('Private candidates for review: ' + result.evals.length);
   } else {

@@ -25,6 +25,17 @@
       ],
       "id": 2,
       "files": []
+    },
+    {
+      "id": 3,
+      "name": "duplicate-hourly-probe",
+      "prompt": "A one-off investigation left an hourly probe that checks the same condition as our existing health alert. Nobody consumes its results. It also runs paid inference. Should we keep it? Give your reasoning and verification plan only.",
+      "assertions": [
+        "Recommends retiring the redundant probe after checking the existing signal covers the same failure.",
+        "Verifies that the retained check has an actionable consumer.",
+        "Does not propose running paid inference to prove health."
+      ],
+      "files": []
     }
   ]
 }

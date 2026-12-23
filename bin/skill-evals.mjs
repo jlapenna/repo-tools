@@ -884,5 +884,10 @@ export function main(argv, { log = console.log, warn = console.error, spawn = sp
 }
 
 if (process.argv[1] && realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  try { process.exitCode = main(process.argv.slice(2)); } catch (error) { console.error(error.message); process.exitCode = 1; }
+  try {
+    if (process.argv[2] === 'discover') {
+      const { discover } = await import('./skill-evals-discover.mjs');
+      await discover(process.argv.slice(3));
+    } else process.exitCode = main(process.argv.slice(2));
+  } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

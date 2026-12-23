@@ -513,7 +513,7 @@ export function resolveHindsightConnection({
   };
 }
 
-function createHindsightClient({ apiUrl, apiToken, bankId, timeoutMs = 45000 }) {
+export function createHindsightClient({ apiUrl, apiToken, bankId, timeoutMs = 45000 }) {
   const encodedBank = encodeURIComponent(bankId);
   const bankBase = `/v1/default/banks/${encodedBank}`;
 
