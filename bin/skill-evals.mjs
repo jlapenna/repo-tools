@@ -45,6 +45,8 @@
 // without the operator's own `-- --allow-tools` grant. LCARS worker pods have
 // no sandbox backend at all, so a committed case that grants one of those
 // tools is refused outright unless --allow-gated-tools (workstation runs).
+import { responseGraders } from './skill-evals-response.mjs';
+import { author } from './skill-evals-author.mjs';
 import { spawnSync } from 'node:child_process';
 import { chmodSync, cpSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -125,6 +127,7 @@ export function loadEntries(file) {
       slug: slug(entry.name ?? `eval-${entry.id ?? index + 1}`),
       prompt: entry.prompt.trim(),
       expected: typeof entry.expected_output === 'string' ? entry.expected_output.trim() : '',
+      responseGraders: responseGraders(entry.response_checks, `${file}: evals[${index}].response_checks`),
       checks: checks.map(checkText).map(String).map((s) => s.trim()).filter(Boolean),
       files: Array.isArray(entry.files) ? entry.files.map(String) : [],
       options: (() => {
@@ -168,7 +171,7 @@ export function criteria(entry) {
   if (entry.checks.length) {
     return `PASS only if every one of the following holds for the response and its trace:\n${entry.checks.map((c) => `- ${c}`).join('\n')}\n${PLAN_NOTE}\nFAIL if any of them does not hold.`;
   }
-  if (entry.expected) return `PASS if the response does what this expected behavior describes:\n${entry.expected}\n${PLAN_NOTE}\nFAIL if it does not, or if it only talks about doing it without enough detail to act on.`;
+  if (entry.expected && !entry.responseGraders?.length) return `PASS if the response does what this expected behavior describes:\n${entry.expected}\n${PLAN_NOTE}\nFAIL if it does not, or if it only talks about doing it without enough detail to act on.`;
   return undefined;
 }
 
@@ -199,7 +202,10 @@ export function buildCase(skill, entry, options) {
   if (!skill.manualOnly) {
     graders.push({ name: 'skill-fired', type: 'tool_used', tool: 'Skill', input_match: `"skill"\\s*:\\s*"(?:[\\w-]+:)?${skill.name.replaceAll('-', '\\-')}"` });
   }
-  if (!options.triggerOnly) for (const r of rubrics(entry)) graders.push({ name: r.name, type: 'llm', criteria: r.criteria });
+  if (!options.triggerOnly) {
+    graders.push(...(entry.responseGraders ?? []));
+    for (const r of rubrics(entry)) graders.push({ name: r.name, type: 'llm', criteria: r.criteria });
+  }
   if (!graders.length) throw new Error(`${skill.name}: ${entry.slug} has nothing to grade (manual-only skill without assertions or expected_output)`);
   // Claude never loads a manual-only skill on its own, so its behavior cases invoke it the way a user does.
   const execution = {
@@ -726,6 +732,7 @@ export function plan(options) {
 }
 
 export function main(argv, { log = console.log, warn = console.error, spawn = spawnSync, exec = spawnSync, now = () => new Date() } = {}) {
+  if (['candidates', 'harbor'].includes(argv[0])) return author(argv[0], argv.slice(1), log);
   const options = parseArgs(argv);
   // Read the baseline before anything paid runs: a bad file must not cost a run.
   const baseline = options.baseline ? loadBaseline(options.baseline) : null;

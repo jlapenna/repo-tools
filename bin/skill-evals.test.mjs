@@ -5,7 +5,7 @@
 // and the skill-evals skill, which tells agents to run this command.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -908,4 +908,90 @@ test('lift compares judged graders only, so a skill that fires without improving
   const triggerOnly = { name: 'triage--a', aggregates: { score: 1 }, arms: { with: [{ graders: [fired] }], without: [{ graders: [] }] } };
   const rec = caseRecord(triggerOnly, { skill: 'triage', slug: 'a', key: 'k', manualOnly: false }, '2026-11-14T00:00:00Z');
   assert.ok(rec && !('withoutScore' in rec));
+});
+
+test('correction drafts keep only the relevant user turns, private and outside the suite', t => {
+  const { root, write } = fixture(t);
+  const events = [
+    { kind: 'text', role: 'user', text: 'How do I sync?' },
+    { kind: 'tool', role: 'user', text: 'secret tool output' },
+    { kind: 'text', role: 'assistant', text: 'secret answer' },
+    { kind: 'text', role: 'user', text: 'No, preserve local edits.' },
+  ];
+  write('session.json', JSON.stringify({ events: [...events, ...events] }));
+  const out = path.join(root, 'draft.json');
+  const args = ['candidates', '--session', path.join(root, 'session.json'), '--skill', 'oncall', '--out', out];
+  const log = line => assert.doesNotMatch(line, /secret|sync|preserve/);
+  assert.equal(main(args, { log }), 0);
+  assert.equal(statSync(out).mode & 0o777, 0o600);
+  assert.equal(readFileSync(out, 'utf8').includes('secret'), false);
+  const entries = loadEntries(out);
+  assert.equal(entries.length, 1);
+  assert.equal(entries[0].prompt, events[0].text);
+  assert.deepEqual(entries[0].checks, [events[3].text]);
+  assert.throws(() => main(args), /EEXIST/);
+  write('session.json', JSON.stringify({ messages: [events[0], events[2], { role: 'user', text: 'Use the helper.' }] }));
+  args[args.length - 1] += '.second';
+  assert.throws(() => main(args), /No matching/);
+  assert.equal(main([...args, '--correction', '2'], { log }), 0);
+  write('session.json', JSON.stringify({ events: [...events.slice(0, 3), { kind: 'elision' }, events[3]] }));
+  assert.throws(() => main(args), /No matching/);
+  write('session.json', 'not JSON secret');
+  assert.throws(() => main(args), e => !e.message.includes('secret'));
+});
+
+test('Harbor export isolates executable cases and refuses template links, traversal and overwrites', t => {
+  const { root, write } = fixture(t);
+  const source = path.join(root, 'evals.json'), out = path.join(root, 'tasks');
+  const suite = { evals: [], harbor: [{ name: 'one', prompt: 'Make a worktree.' }] };
+  write('evals.json', JSON.stringify(suite));
+  for (const file of ['task.toml', 'environment/Dockerfile', 'solution/solve.sh', 'tests/test.sh', 'environment/private']) write('harbor/one/' + file, file);
+  const args = ['harbor', '--evals', source, '--out', out];
+  assert.deepEqual(loadEntries(source), []);
+  assert.equal(main(args, { log() {} }), 0);
+  assert.equal(readFileSync(path.join(out, 'one/instruction.md'), 'utf8'), 'Make a worktree.\n');
+  assert.equal(existsSync(path.join(out, 'one/environment/private')), false);
+  assert.throws(() => main(args), /EEXIST/);
+  args[args.length - 1] += '.other';
+  const tests = path.join(root, 'harbor/one/tests/test.sh');
+  rmSync(tests);
+  symlinkSync(source, tests);
+  assert.throws(() => main(args), /Invalid Harbor template/);
+  suite.harbor[0].name = '../outside';
+  write('evals.json', JSON.stringify(suite));
+  assert.throws(() => main(args), /Invalid or duplicate/);
+});
+
+test('literal grades escape regexes, override the expected-output fallback and change cache identity', t => {
+  const { root, write } = fixture(t);
+  const file = path.join(root, 'suite.json');
+  const skill = { name: 'probe', dir: path.join(root, 'repo/skills/plain') };
+  function entry(response_checks) {
+    write('suite.json', JSON.stringify({ evals: [{ prompt: 'Check logs', expected_output: 'descriptive', response_checks }] }));
+    return loadEntries(file)[0];
+  }
+  const first = entry([{ contains: 'probe.service [x]+' }]);
+  const spec = buildCase(skill, first, {});
+  assert.deepEqual(spec.graders.map(g => g.type), ['tool_used', 'regex']);
+  assert.equal(spec.graders[1].target, 'last_message');
+  assert.match('probe.service [x]+', new RegExp(spec.graders[1].pattern));
+  assert.doesNotMatch('probe-service xxx', new RegExp(spec.graders[1].pattern));
+  assert.equal(buildCase(skill, first, { triggerOnly: true }).graders.length, 1);
+  const key = e => planCases([{ ...skill, entries: [e] }], {}, {})[0].key;
+  assert.notEqual(key(first), key(entry([{ not_contains: 'probe.service [x]+' }])));
+  for (const invalid of [null, {}, [null], [{ contains: ' ' }], [{ contains: 'x', extra: true }], [{ regex: '.*' }]]) {
+    assert.throws(() => entry(invalid), /response_checks/);
+  }
+});
+
+test('adapter grades the actual response locally alongside the remote rubric', t => {
+  const f = externalHarness(t);
+  f.write('repo/.agents/skills/oncall/evals/evals.json', JSON.stringify({ evals: [{
+    prompt: 'What now?', assertions: ['Mentions logs'], response_checks: [{ contains: 'probe.service' }, { not_contains: 'logs' }],
+  }] }));
+  const r = f.invoke();
+  assert.equal(r.status, 1, r.stderr);
+  const result = JSON.parse(readFileSync(path.join(r.out, 'results.json')));
+  const grades = result.cases.find(c => c.name.startsWith('oncall--')).arms.with[0].graders;
+  assert.deepEqual(grades.map(g => g.passed), [true, true, false, true]);
 });

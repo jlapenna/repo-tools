@@ -60,6 +60,14 @@ health checks.
   runner's. The `skill-evals` skill owns when and how to use it. Actual
   runs retain input snapshots, results and available traces in the private
   evaluation history, including failures.
+- `repo-skill-evals candidates --session FILE --skill NAME --out FILE [--correction N]`
+  drafts cases from user corrections in a local transcript. Review the private
+  draft before promoting cases. Use `response_checks` for literal final-answer
+  checks that need no model judge.
+- `repo-skill-evals harbor --evals FILE --out DIR` exports opt-in executable
+  tasks from the same suite for workstation Docker. See the
+  [evals format](plugins/repo-tools/skills/skill-evals/references/evals-format.md)
+  for both input formats and the dirty-worktree example.
 - `repo-skill-evals-job [--work DIR] [--shard I/N] [--history-remote REMOTE] [--history-rclone-config FILE] <repo-skill-evals options> [-- <runner options>]`
   — the scheduled-job form of `repo-skill-evals`. It runs the evaluator at
   most once per work directory (default `${TMPDIR:-/tmp}/skill-evals`),
