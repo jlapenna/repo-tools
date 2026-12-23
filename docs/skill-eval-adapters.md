@@ -137,3 +137,7 @@ and private history formats. Both the original adapter result and normalized
 results are retained. Exit codes remain 0 for all required grades passing,
 1 for a real failure and 2 for partial execution; a nonzero adapter exit is
 preserved. Keep authentication and credential directories out of traces.
+
+For cases with deterministic response checks the reporter grades the last
+`response` event locally. The adapter receives the same request schema and
+does not need a judge for a case with only these checks.

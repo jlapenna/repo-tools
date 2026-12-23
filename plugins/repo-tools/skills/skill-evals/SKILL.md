@@ -236,3 +236,10 @@ without evals. Do not report a score for a skill whose runs errored.
 Iterating on one skill's description with generated trigger queries belongs
 to the official `skill-creator` plugin; its `evals.json` format is the one
 this command reads, so the same prompts serve both.
+
+## Authoring and execution
+
+Use [the evals format](references/evals-format.md) to draft cases from a
+corrected session with `repo-skill-evals candidates`, replace literal-only
+rubrics with `response_checks`, or export opt-in `repo-skill-evals harbor`
+tasks when success requires inspecting changed files in a disposable checkout.
