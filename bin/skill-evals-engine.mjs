@@ -1,3 +1,4 @@
+import { gradeResponse } from './skill-evals-response.mjs';
 // Shared case scheduling, independent rubric grading and result semantics.
 import {appendFileSync,readFileSync,readdirSync,writeFileSync} from "node:fs";
 import path from "node:path";
@@ -121,6 +122,7 @@ export async function evaluateCases(
                   ),
                   evidence: `Observed Skill tool calls in ${provider} trace`,
                 });
+              else if (g.type === "regex") run.graders.push(gradeResponse(g, response.answer));
               else if (g.type === "llm") {
                 if (budget()) {
                   results.partial = true;

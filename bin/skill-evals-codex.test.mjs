@@ -609,3 +609,26 @@ test("a with-without ablation repeats the case without any skill and judges it b
   assert.deepEqual(c.arms.without[0].graders.map((g) => g.name), ["criteria"]);
   assert.ok(existsSync(path.join(f.dir, "triage--one-without-1.trace.jsonl")));
 });
+
+test("literal checks score both arms without any judge requests", async (t) => {
+  const f = fixture(t);
+  f.spec.graders = ["contains", "not_contains"].map((match, i) => ({
+    name: "response-" + (i + 1), type: "regex", target: "last_message", match,
+    pattern: RegExp.escape(i ? "git pull" : "repo-sync-primary"),
+  }));
+  writeFileSync(path.join(f.caseDir, "case.yaml"), JSON.stringify(f.spec));
+  let calls = 0;
+  const client = {
+    async initialize() {},
+    async run(input) {
+      assert.equal(input.outputSchema, undefined);
+      return { answer: ++calls === 1 ? "repo-sync-primary" : "git pull", trace: [], usage };
+    },
+    async close() {},
+  };
+  assert.equal(await evaluate(f.plugin, f.file, parseOptions(["--ablation", "with-without"]), { client }), 0);
+  assert.equal(calls, 2);
+  const c = JSON.parse(readFileSync(f.file)).cases[0];
+  assert.equal(c.aggregates.score, 1);
+  assert.equal(c.aggregates.withoutScore, 0);
+});

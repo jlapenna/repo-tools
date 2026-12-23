@@ -1,3 +1,4 @@
+import { gradeResponse } from './skill-evals-response.mjs';
 // Executable boundary for harnesses that do not implement either built-in CLI.
 // Eval documents never choose this executable, its authentication or its model.
 import { accessSync, constants, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
@@ -27,8 +28,10 @@ export function describeAdapter(executable, harness, exec, arguments_ = []) {
 export function writeAdapterRequest(file, plugin, skills, options, adapter, buildCase, criteria) {
   const required = new Set(['context.isolated']);
   const cases = [];
+  const localGrades = new Map();
   for (const skill of skills) for (const entry of skill.entries) {
     const spec = buildCase(skill, entry, options);
+    localGrades.set(spec.name, spec.graders.filter(g => g.type === 'regex'));
     const tools = spec.execution.allowed_tools.map(tool => {
       const base = tool.replace(/\(.*$/, '');
       const capability = TOOLS[base] ?? `tool.${base}`;
@@ -53,7 +56,8 @@ export function writeAdapterRequest(file, plugin, skills, options, adapter, buil
   requireValue(!missing.length, `adapter does not support required capabilities: ${missing.join(', ')}`);
   const request = { schema: ADAPTER_SCHEMA, harness: options.runner, adapter: adapter.identity, arguments: options.passthrough, budgetUsd, skills: skills.map(skill => ({ name: skill.name, directory: path.join(plugin, 'skills', skill.name), manualOnly: Boolean(skill.manualOnly) })), cases };
   writeFileSync(file, JSON.stringify(request, null, 2) + '\n', { mode: 0o600 });
-  return request;
+  // Keep grading criteria local and off the adapter wire.
+  return { ...request, localGrades };
 }
 
 function traceEvidence(file, root, skill) {
@@ -65,8 +69,9 @@ function traceEvidence(file, root, skill) {
   const bytes = readFileSync(absolute);
   const events = bytes.toString('utf8').split('\n').filter(line => line.trim()).map(line => JSON.parse(line));
   requireValue(events.length > 0, 'adapter run has an empty trace');
-  requireValue(events.some(event => event.type === 'response' && typeof event.text === 'string'), 'adapter trace has no response evidence');
-  return { tracePath: absolute, loaded: events.some(event => event.type === 'skill.loaded' && event.skill === skill), judgments: events.filter(event => event.type === 'criteria.judged') };
+  const answer = events.findLast(event => event.type === 'response')?.text;
+  requireValue(typeof answer === 'string', 'adapter trace has no response evidence');
+  return { answer, tracePath: absolute, loaded: events.some(event => event.type === 'skill.loaded' && event.skill === skill), judgments: events.filter(event => event.type === 'criteria.judged') };
 }
 
 // Normalize into the existing report/history contract. Missing runs, provider
@@ -96,6 +101,7 @@ export function normalizeAdapterResult(raw, request, outDir, processExit) {
         if (spec.rubric) requireValue(evidence.judgments.some(j => j.model === raw.judgeModel && j.passed === run.criteriaPassed), 'adapter trace has no matching rubric judgment');
         const graders = [];
         if (spec.trigger) graders.push({ name: 'skill-fired', passed: evidence.loaded });
+        for (const grade of request.localGrades.get(spec.id)) graders.push(gradeResponse(grade, evidence.answer));
         if (spec.rubric) graders.push({ name: 'criteria', passed: run.criteriaPassed });
         return { graders, tracePath: evidence.tracePath };
       } catch (error) {
