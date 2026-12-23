@@ -157,7 +157,10 @@ repository. It uses the repository profile and returns an LCARS Work report.
 The runner never passes transcript contents to the reporting model.
 
 Only user corrections following an answer in an interactive conversation
-qualify. Exclude fleet runs and pairs across gaps. Use the same correction
+qualify. Use the time of the correction even when the request was earlier.
+Legacy messages without timestamps use the document update time, so an older
+candidate can recur when its conversation changes. Exclude fleet runs and
+pairs across gaps. Use the same correction
 markers and stable request/correction hashes as `candidates`. Deduplicate within
 a report. The report contains counts, opaque candidate IDs and fixed topic
 labels only. It includes explicit counts for unreadable or oversized documents.
