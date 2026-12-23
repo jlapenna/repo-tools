@@ -7,9 +7,9 @@ import { z } from 'zod';
 import { readTools } from './skill-evals-tools.mjs';
 
 const [configuration] = process.argv.slice(2);
-const { plugin, caseDir, tracePath, allowed, maxCalls } = JSON.parse(readFileSync(configuration, 'utf8'));
+const { plugin, caseDir, tracePath, allowed, skills = false, maxCalls } = JSON.parse(readFileSync(configuration, 'utf8'));
 if (!Number.isInteger(maxCalls) || maxCalls < 1 || maxCalls > 200) throw Error('Invalid eval tool limit');
-const tools = readTools(plugin, caseDir, allowed);
+const tools = readTools(plugin, caseDir, allowed, { skills });
 let calls = 0;
 const record = event => appendFileSync(tracePath, JSON.stringify(event) + '\n', { mode: 0o600 });
 serveStdio(() => {

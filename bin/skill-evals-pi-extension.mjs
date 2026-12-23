@@ -4,8 +4,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { readTools } from './skill-evals-tools.mjs';
 
 export default function evalTools(pi) {
-  const { plugin, cwd, allowed, maxCalls } = JSON.parse(readFileSync('tools.json', 'utf8'));
-  const tools = readTools(plugin, cwd, allowed, { skills: allowed.includes('Skill') });
+  const { plugin, cwd, allowed, skills = false, maxCalls } = JSON.parse(readFileSync('tools.json', 'utf8'));
+  const tools = readTools(plugin, cwd, allowed, { skills });
   let calls = 0;
   for (const { name, description, inputSchema } of tools.definitions) {
     pi.registerTool({

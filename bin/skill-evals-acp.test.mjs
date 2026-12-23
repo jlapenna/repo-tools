@@ -53,6 +53,29 @@ test('real ACP/MCP subprocesses capture responses, bounded skill evidence, usage
  assert.match(trace,/"tool":"Skill"/);assert.match(trace,/"judge"/);assert.match(trace,/fixture-1/);
  assert.equal(children.length,2);assert.ok(children.every(p=>p.exitCode!==null||p.signalCode!==null));
 });
+test('ACP file access follows the ablation arm even with identical tool lists', async t => {
+  const f = input(t);
+  writeFileSync(path.join(f.cwd, 'resources/probe.log'), 'fixture');
+  const spec = JSON.parse(readFileSync(path.join(f.cwd, 'case.yaml')));
+  spec.execution.allowed_tools = ['Read', 'Glob', 'Grep'];
+  spec.execution.max_turns = 4;
+  spec.graders = spec.graders.filter(g => g.name !== 'skill-fired');
+  writeFileSync(path.join(f.cwd, 'case.yaml'), JSON.stringify(spec));
+  const client = new AcpClient('opencode', { start: (_, args, options) =>
+    spawn(process.execPath, [fixture, ...args], { ...options, env: { ...options.env, EVAL_FIXTURE_FILES: '1' } }) });
+  const options = parseOptions(['--model', 'fixture/model', '--ablation', 'with-without']);
+  assert.equal(await evaluate('opencode', f.plugin, f.file, options, { client }), 0, readFileSync(f.file, 'utf8'));
+  const { arms } = JSON.parse(readFileSync(f.file)).cases[0];
+  const calls = arm => readFileSync(arm[0].tracePath, 'utf8').trim().split('\n').map(JSON.parse).filter(e => e.tool);
+  const visible = calls(arms.with), hidden = calls(arms.without);
+  assert.equal(visible[0].output, 'fixture');
+  assert.equal(visible[1].output, 'skills/triage/SKILL.md');
+  assert.match(visible[2].output, /journalctl/);
+  assert.match(visible[3].output, /journalctl/);
+  assert.deepEqual(hidden.map(e => e.output), ['fixture', '', '', undefined]);
+  assert.match(hidden[3].error, /not supplied|outside/);
+});
+
 test('shared --case selection changes the planned suite before any harness starts',()=>{
  const p=plan(parseArgs(['--root',fileURLToPath(new URL('../plugins/repo-tools/skills',import.meta.url)),'--evals-root',fileURLToPath(new URL('../evals',import.meta.url)),'--skill','skill-evals','--case','skill-evals--coverage-first']));
  assert.equal(p[0].entries.length,1);assert.equal(p[0].entries[0].slug,'coverage-first');

@@ -24,7 +24,7 @@ export function piOptions(args) {
   return options;
 }
 
-function prepare(root, env, { plugin, cwd, allowed, maxCalls }) {
+function prepare(root, env, { plugin, cwd, allowed, tools, maxCalls }) {
   const agent = path.join(root, 'agent');
   mkdirSync(agent);
   const childEnv = { HOME: root, PI_CODING_AGENT_DIR: agent, REPO_SKILL_EVALS_ACTIVE: '1' };
@@ -40,7 +40,7 @@ function prepare(root, env, { plugin, cwd, allowed, maxCalls }) {
   const args = ['--mode', 'rpc', '--offline', '--no-session', '--no-approve', '--no-context-files',
     '--no-mcp', '--no-skills', '--no-prompt-templates', '--no-themes', '--no-extensions', '--no-builtin-tools'];
   if (allowed?.length) {
-    writeFileSync(path.join(root, 'tools.json'), JSON.stringify({ plugin, cwd, allowed, maxCalls }));
+    writeFileSync(path.join(root, 'tools.json'), JSON.stringify({ plugin, cwd, allowed, skills: tools?.withSkills, maxCalls }));
     args.push('--extension', extension);
   } else args.push('--no-tools');
   return { args, childEnv };

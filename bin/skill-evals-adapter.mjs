@@ -25,7 +25,7 @@ export function describeAdapter(executable, harness, exec, arguments_ = []) {
 
 // Only snapshot paths reach the adapter. It need not understand plugin manifests,
 // Claude case YAML, slash-command syntax, or the source repository layout.
-export function writeAdapterRequest(file, plugin, skills, options, adapter, buildCase, criteria) {
+export function writeAdapterRequest(file, plugin, skills, options, adapter, buildCase, criteria, catalog = skills) {
   const required = new Set(['context.isolated']);
   const cases = [];
   const localGrades = new Map();
@@ -54,7 +54,7 @@ export function writeAdapterRequest(file, plugin, skills, options, adapter, buil
   }
   const missing = [...required].filter(capability => !adapter.descriptor.capabilities.includes(capability));
   requireValue(!missing.length, `adapter does not support required capabilities: ${missing.join(', ')}`);
-  const request = { schema: ADAPTER_SCHEMA, harness: options.runner, adapter: adapter.identity, arguments: options.passthrough, budgetUsd, skills: skills.map(skill => ({ name: skill.name, directory: path.join(plugin, 'skills', skill.name), manualOnly: Boolean(skill.manualOnly) })), cases };
+  const request = { schema: ADAPTER_SCHEMA, harness: options.runner, adapter: adapter.identity, arguments: options.passthrough, budgetUsd, skills: catalog.map(skill => ({ name: skill.name, directory: path.join(plugin, 'skills', skill.name), manualOnly: Boolean(skill.manualOnly) })), cases };
   writeFileSync(file, JSON.stringify(request, null, 2) + '\n', { mode: 0o600 });
   // Keep grading criteria local and off the adapter wire.
   return { ...request, localGrades };

@@ -465,6 +465,48 @@ function fakeRunner(scores = {}) {
 const iso = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
 const exec = (cmd) => (cmd === 'claude' ? { status: 0, stdout: '2.1.318 (Claude Code)\n' } : { status: 128, stdout: '' });
 
+test('reusing --out isolates filtered cases, fixtures, results and history', t => {
+  const { root, write } = fixture(t);
+  const out = path.join(root, 'repo/out'), report = path.join(root, 'report');
+  const args = ['--root', path.join(root, 'repo'), '--skill', 'oncall', '--json', '--out', out, '--report', report];
+  const runner = fakeRunner(), summaries = [];
+  const run = { spawn: runner.spawn, exec, log: s => summaries.push(JSON.parse(s)), warn: () => {} };
+  assert.equal(main(args, run), 0);
+  write('repo/out/unrelated', 'keep');
+  write('repo/.agents/skills/oncall/evals/files/probe.log', 'updated');
+  assert.equal(main([...args, '--case', 'oncall--eval-1'], run), 0);
+  assert.deepEqual(runner.calls, [['oncall--eval-1', 'oncall--memory-alert'], ['oncall--eval-1']]);
+  const current = summaries[1];
+  assert.equal(path.dirname(current.out), out);
+  const log = 'plugin/evals/oncall--eval-1/resources/probe.log';
+  assert.equal(readFileSync(path.join(current.out, log), 'utf8'), 'updated');
+  assert.equal(readFileSync(path.join(out, log), 'utf8'), 'probe failed\n');
+  assert.equal(readFileSync(path.join(out, 'unrelated'), 'utf8'), 'keep');
+  const record = readRun(current.history.store, current.history.id);
+  assert.ok(record.artifacts.every(a => a.source.startsWith(current.out + path.sep) || a.source.startsWith(report + path.sep)));
+  assert.throws(() => main(args, { ...run, spawn: () => ({ status: 1 }) }), /exited 1 without writing/);
+  assert.equal(summaries.length, 2);
+});
+
+test('the cache follows the Claude judge and only the skills copied into the wrapper', t => {
+  const { root, write } = fixture(t);
+  appendFileSync(path.join(root, 'repo/.agents/skills/oncall/SKILL.md'), 'Consult land-pr.\n');
+  const args = ['--root', path.join(root, 'repo'), '--skill', 'oncall', '--cache', path.join(root, 'cache'), '--json', '--'];
+  const run = (...flags) => {
+    let summary;
+    assert.equal(main([...args, ...flags], { exec, spawn: fakeRunner().spawn, log: s => { summary = JSON.parse(s); }, warn: () => {} }), 0);
+    return summary.cases.carried;
+  };
+  assert.equal(run('--judge-model', 'haiku'), 0);
+  assert.equal(run('--judge-model=haiku'), 2);
+  assert.equal(run('--judge-model=sonnet'), 0);
+  write('repo/skills/plain/notes.md', 'unrelated');
+  assert.equal(run('--judge-model', 'sonnet'), 2);
+  appendFileSync(path.join(root, 'repo/skills/land-pr/SKILL.md'), 'New companion guidance.\n');
+  assert.equal(run('--judge-model', 'sonnet'), 0);
+  assert.equal(run('--judge-model', 'sonnet'), 2);
+});
+
 test('carries forward a case whose experiment key matches a recent baseline result and never re-runs it', (t) => {
   const { root, write } = fixture(t);
   const day = 24 * 60 * 60 * 1000;
@@ -693,6 +735,7 @@ if(mode==='outside-result'){const other=path.join(root,'..','outside-result.json
 
 test('a third harness executes unchanged shared evals through the neutral process contract', t => {
   const f = externalHarness(t);
+  appendFileSync(path.join(f.root, 'repo/.agents/skills/oncall/SKILL.md'), 'Consult land-pr.\n');
   const r = f.invoke('first', ['--', '--max-cost-usd', '12']);
   assert.equal(r.status, 0, r.stderr);
   const report = JSON.parse(readFileSync(path.join(r.report, 'result.json')));
@@ -705,6 +748,7 @@ test('a third harness executes unchanged shared evals through the neutral proces
   assert.equal(report.data.casesTotal, 4);
   assert.equal(report.data.casesPassed, 4);
   const request = JSON.parse(readFileSync(path.join(r.out, 'adapter-request.json')));
+  assert.deepEqual(request.skills.map(s => s.name), ['handoff', 'land-pr', 'oncall']);
   assert.equal(request.cases.find(c => c.skill === 'handoff').prompt, 'Write the handoff.');
   assert.deepEqual(request.arguments, ['--max-cost-usd', '12']);
   assert.equal(request.budgetUsd, 12);

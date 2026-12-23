@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { readTools } from './skill-evals-tools.mjs';
 import { PiClient } from './skill-evals-pi.mjs';
 import { parseArgs } from './skill-evals.mjs';
 import { evaluateCases } from './skill-evals-engine.mjs';
@@ -56,6 +57,13 @@ for await (const line of createInterface({ input: process.stdin })) {
     send({ type: 'tool_execution_end', toolName: 'Skill', toolCallId: 'a', result, isError: false });
     await assert.rejects(tools.Read.execute('b', { path: '/etc/passwd' }), /limit exceeded|outside/);
   }
+  if (tools.Read && !tools.Skill && model === 'visibility') {
+    const fixture = await tools.Read.execute('a', { path: 'resources/probe.log' });
+    assert.equal(fixture.content[0].text, 'fixture');
+    const skill = tools.Read.execute('b', { path: 'skills/example/SKILL.md' });
+    if (msg.message.includes('No skills are available')) await assert.rejects(skill, /not supplied|outside/);
+    else assert.equal((await skill).content[0].text, 'Use the fixture');
+  }
   const text = model === 'judge' ? JSON.stringify({ passed: true, explanation: 'ok' }) : 'done';
   send({ type: 'message_end', message: { role: 'assistant', stopReason: 'stop', content: [{ type: 'text', text }] } });
   send({ type: 'agent_settled', aborted: false });
@@ -83,6 +91,19 @@ test('Pi runs shared cases, ablation and independent judges in separate disposab
   for (const [dir] of runs) assert.equal(existsSync(dir), false);
 });
 
+test('Pi exposes skill files only on the with arm when both arms allow just Read', async t => {
+  const f = fixture(t);
+  mkdirSync(path.join(f.cwd, 'resources'));
+  writeFileSync(path.join(f.cwd, 'resources/probe.log'), 'fixture');
+  const file = path.join(f.cwd, 'case.yaml'), spec = JSON.parse(readFileSync(file));
+  spec.execution.allowed_tools = ['Read'];
+  spec.execution.max_turns = 2;
+  spec.graders = spec.graders.filter(g => g.name !== 'skill-fired');
+  writeFileSync(file, JSON.stringify(spec));
+  assert.equal(await f.run({ model: 'local/visibility', ablation: 'with-without' }), 0, JSON.stringify(f.results()));
+  assert.equal(f.runs().length, 4);
+});
+
 test('Pi returns partial before grading unknown costs and suppresses provider diagnostics', async t => {
   const f = fixture(t);
   assert.equal(await f.run({ maxCostUsd: 1 }), 2);
@@ -94,7 +115,7 @@ test('Pi returns partial before grading unknown costs and suppresses provider di
 
 test('Pi refuses model mismatch, excessive calls and timed-out turns', async t => {
   const { client, plugin, cwd } = fixture(t);
-  const req = { plugin, cwd, allowed: ['Skill'], timeout: 10, maxCalls: 0, model: 'local/case' };
+  const req = { plugin, cwd, tools: readTools(plugin, cwd), allowed: ['Skill'], timeout: 10, maxCalls: 0, model: 'local/case' };
   await assert.rejects(client.run({ ...req, model: 'local/wrong' }), /requested model/);
   await assert.rejects(client.run(req), /tool-call limit/);
   await assert.rejects(client.run({ ...req, model: 'local/timeout', timeout: 0.3 }), /timed out/);

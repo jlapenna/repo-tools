@@ -110,6 +110,7 @@ export function readTools(
     return text;
   };
   return {
+    withSkills,
     catalog: [...skills]
       .filter(([, s]) => !s.manualOnly)
       .map(([name, s]) => `${name}: ${s.description}`)
