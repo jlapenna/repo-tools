@@ -172,7 +172,7 @@ export class AcpClient {
       // Never import an earlier invocation's tool loads or exhausted limits.
       writeFileSync(toolTrace, '', { mode: 0o600 });
       if (evidenceFile) writeFileSync(evidenceFile, '', { mode: 0o600 });
-      writeJson(configFile, { plugin, caseDir: cwd, allowed, maxCalls, tracePath: toolTrace });
+      writeJson(configFile, { plugin, caseDir: cwd, allowed, skills: tools?.withSkills, maxCalls, tracePath: toolTrace });
       watched = toolTrace;
       watchFile(toolTrace, { interval: 100, persistent: false }, () => {
         try {

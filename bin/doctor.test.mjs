@@ -6,11 +6,11 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, w
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, test } from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const script = fileURLToPath(new URL('./doctor.mjs', import.meta.url));
 const root = path.dirname(path.dirname(script));
-const bins = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')).bin;
+const { bin: bins, engines } = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
 let tmp;
 afterEach(() => rmSync(tmp, { recursive: true, force: true }));
 
@@ -150,6 +150,17 @@ test('hooks calling a command the package no longer ships still fail', () => {
   assert.equal(check(json, 'command:repo-tools'), undefined);
 });
 
+test('hook references are sorted, unique and private, and unreadable JSON warns', () => {
+  const fx = fixture();
+  const hooks = { Stop: [{ command: 'repo-watch-prs || repo-doctor' }, { hooks: [{ command: 'repo-doctor # PRIVATE' }] }] };
+  writeFileSync(path.join(fx.codex, 'hooks.json'), JSON.stringify({ hooks }));
+  writeFileSync(path.join(fx.claude, 'settings.json'), '{PRIVATE');
+  const result = run(fx);
+  assert.match(check(result.json, 'hooks:codex').detail, /calls repo-doctor, repo-watch-prs$/);
+  assert.equal(check(result.json, 'hooks:claude').status, 'warn');
+  assert.doesNotMatch(result.stdout, /PRIVATE/);
+});
+
 test('a non-executable PATH entry is not a usable command', () => {
   const fx = fixture();
   chmodSync(path.join(fx.shims, 'repo-set-tmux-task-title'), 0o644);
@@ -185,7 +196,7 @@ test('runtime diagnosis rejects vulnerable patches and unsupported majors', () =
     assert.equal(result.status, 0, result.stderr);
     const runtime = check(JSON.parse(result.stdout), 'runtime:node');
     assert.equal(runtime.status, expected, version);
-    if (expected === 'warn') assert.match(runtime.detail, /package engines require >=24\.22\.1 <25 \|\| >=26\.12\.1 <27/);
+    if (expected === 'warn') assert.ok(runtime.detail.includes(`package engines require ${engines.node}`));
   }
 });
 
@@ -210,7 +221,9 @@ test('diagnoses Antigravity and OpenCode plugin installations and four-harness v
   writeFileSync(path.join(marketplacePlugin, 'opencode/autonomous-work.mjs'), 'export default async () => ({});\n');
 
   mkdirSync(path.join(xdgConfig, 'opencode/plugins'), { recursive: true });
-  writeFileSync(path.join(xdgConfig, 'opencode/plugins/repo-tools-autonomous-work.js'), 'export default async () => ({});\n');
+  const loader = path.join(xdgConfig, 'opencode/plugins/repo-tools-autonomous-work.js');
+  const entry = path.join(marketplacePlugin, 'opencode/autonomous-work.mjs');
+  writeFileSync(loader, `export { default } from '${pathToFileURL(entry)}';`);
 
   const runFour = () => {
     const result = spawnSync(process.execPath, [script, '--json'], {
@@ -281,13 +294,37 @@ test('diagnoses Antigravity and OpenCode plugin installations and four-harness v
     JSON.stringify({ version: 2, plugins: { 'repo-tools@repo-tools': [{ version: '2.0.10', installPath: fx.installPath }] } }),
   );
 
-  // Direct opencode.jsonc file:// entry pointing at a missing module also fails.
+  // A marketplace copy cannot establish the target of a different loader.
+  writeFileSync(loader, 'export default async () => ({});');
+  assert.equal(check(runFour().json, 'plugin:opencode').status, 'warn');
+  writeFileSync(loader, `// export { default } from '${entry}';\nthrow Error("SECRET_LOADER");`);
+  const opaque = runFour();
+  assert.equal(opaque.status, 0);
+  assert.equal(check(opaque.json, 'plugin:opencode').status, 'warn');
+  assert.doesNotMatch(opaque.stdout, /SECRET_LOADER/);
+  writeFileSync(loader, "export { default } from './missing/opencode/autonomous-work.mjs';");
+  const missing = runFour();
+  assert.equal(missing.status, 1);
+  assert.equal(check(missing.json, 'plugin:opencode').status, 'fail');
+
+  const pinned = path.join(tmp, 'other copy/opencode/autonomous-work.mjs');
+  mkdirSync(path.dirname(pinned), { recursive: true });
+  writeFileSync(pinned, 'throw Error("must never import the plugin");');
+  writeFileSync(path.join(tmp, 'other copy/plugin.json'), JSON.stringify({ version: '2.0.8' }));
+  writeFileSync(loader, `import monitor from '${path.relative(path.dirname(loader), pinned)}'; export default monitor;`);
+  const relative = runFour();
+  assert.equal(relative.status, 0);
+  assert.match(check(relative.json, 'plugin:opencode').detail, /^2\.0\.8 /);
+  assert.match(check(relative.json, 'plugin:versions').detail, /opencode has 2\.0\.8/);
+
+  // A direct file URL resolves the same version and fails when it disappears.
   rmSync(agyDir, { recursive: true });
-  rmSync(path.join(xdgConfig, 'opencode/plugins/repo-tools-autonomous-work.js'));
-  writeFileSync(
-    path.join(xdgConfig, 'opencode/opencode.jsonc'),
-    `{\n  // comment\n  "plugin": ["file://${path.join(tmp, 'missing/opencode/autonomous-work.mjs')}"]\n}\n`,
-  );
+  rmSync(loader);
+  writeFileSync(path.join(xdgConfig, 'opencode/opencode.jsonc'), `{\n  // "file:///missing/opencode/autonomous-work.mjs"\n  "plugin": ["${pathToFileURL(pinned)}",]\n}`);
+  const direct = check(runFour().json, 'plugin:opencode');
+  assert.equal(direct.status, 'ok');
+  assert.match(direct.detail, /^2\.0\.8 /);
+  rmSync(pinned);
   const brokenOpenCode = runFour();
   assert.equal(brokenOpenCode.status, 1);
   assert.equal(check(brokenOpenCode.json, 'plugin:opencode').status, 'fail');

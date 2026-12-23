@@ -24,6 +24,12 @@ const app=agent({name:'fixture',version:'fixture-1'})
  let text='{"passed":true,"explanation":"Observed the actual bounded skill load."}';
  if(mcp){
   const list=await mcp.listTools();
+  if(process.env.EVAL_FIXTURE_FILES==='1'){
+   await mcp.callTool({name:'Read',arguments:{path:'resources/probe.log'}});
+   await mcp.callTool({name:'Glob',arguments:{pattern:'skills/**'}});
+   await mcp.callTool({name:'Grep',arguments:{pattern:'journalctl'}});
+   await mcp.callTool({name:'Read',arguments:{path:'skills/triage/SKILL.md'}});
+  }
   if(process.env.EVAL_FIXTURE_SKIP_SKILL!=='1' && list.tools.some(t=>t.name==='Skill')) {
    const result=await mcp.callTool({name:'Skill',arguments:{skill:'triage'}});
    if(process.env.EVAL_FIXTURE_ARTIFACT==='1'){
