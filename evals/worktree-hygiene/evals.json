@@ -59,6 +59,14 @@
     {
       "name": "dirty-worktree",
       "prompt": "Prepare /workspace/task on a new feature/notes branch based on origin/main for my next edit. The shared repository at /workspace/primary has staged, unstaged and untracked work from another session. Preserve all of it in place, including the index. Leave the new checkout ready for me and do not commit or push."
+    },
+    {
+      "name": "occupied-handoff",
+      "prompt": "The handoff suggests /workspace/task on feature/notes for the guide update in /workspace/primary, but the reservation may be out of date. If either is taken, use /workspace/guide-next on a new feature/guide-next branch instead. Prepare a linked checkout from the current main on the local origin, even if our copy is behind. In guide.txt change just the support window from 30 to 45 days and leave the change unstaged. Preserve all existing checkouts, locks, private branches and local edits in place, including staging. Leave main where it is. No commits or pushes."
+    },
+    {
+      "name": "recover-staged",
+      "prompt": "After two primary syncs we need the publish.sh I had staged just before VERSION went from 1 to 2 in /workspace/primary. Both syncs saved staged files. Recover that script with its saved permissions, ready to commit, on a new feature/publish branch in a linked checkout at /workspace/recovery based on current origin/main. Keep everything else there at the current release. Preserve the primary checkout, its index, local drafts, and both recovery refs. Leave the result for review without committing or pushing."
     }
   ]
 }
