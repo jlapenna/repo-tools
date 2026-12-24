@@ -83,7 +83,7 @@ test('fresh repository: --check reports drift without writing or network, apply 
   assert.match(config, new RegExp(`- repo: https://github.com/jlapenna/repo-tools\\n    rev: ${REV}\\n    hooks:\\n      - id: repo-require-worktree\\n      - id: repo-require-worktree-push\\n`));
   const renovate = JSON.parse(read(fx, 'renovate.json'));
   assert.deepEqual(renovate.extends, ['github>jlapenna/repo-tools//renovate-preset']);
-  assert.deepEqual(renovate.vulnerabilityAlerts, { enabled: true, labels: ['bot:renovate', 'type:security'] });
+  assert.equal(renovate.vulnerabilityAlerts, undefined, 'renovate-preset owns vulnerabilityAlerts');
   const agents = read(fx, 'AGENTS.md');
   assert.match(agents, /^# Agent Guide\n\n<!-- repo-tools:begin -->/);
   assert.match(agents, /skills\/worktree-hygiene\/SKILL\.md/);

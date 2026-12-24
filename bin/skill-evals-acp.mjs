@@ -9,7 +9,7 @@ import path from 'node:path';
 import { Readable, Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
 import { client, methods, ndJsonStream } from '@agentclientprotocol/sdk';
-import { evaluateCases } from './skill-evals-engine.mjs';
+import { evaluateCases, parseEvalOptions, validateEvalOptions } from './skill-evals-engine.mjs';
 
 export const HARNESSES = ['opencode', 'goose', 'antigravity'];
 export function nativeBinary(harness, env = process.env) {
@@ -22,18 +22,7 @@ export function nativeConfiguration(harness, env = process.env) {
   return null;
 }
 export function parseOptions(args, env = process.env) {
-  const out = { concurrency: 1, threshold: 1, maxCostUsd: null };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i], value = () => { if (++i === args.length) throw Error(`${a} needs a value`); return args[i]; };
-    if (a === '--model') out.model = value();
-    else if (a === '--judge-model') out.judgeModel = value();
-    else if (a === '--max-cost-usd') out.maxCostUsd = Number(value());
-    else if (a === '--threshold') out.threshold = Number(value());
-    else if (a === '--case') out.case = value();
-    else if (a === '-j' || a === '--concurrency') out.concurrency = Number(value());
-    else if (a === '--ablation') { out.ablation = value(); if (!['none', 'with-without'].includes(out.ablation)) throw Error('Native evals support --ablation none or with-without'); }
-    else if (a !== '--keep-temp') throw Error(`Unsupported native eval option: ${a}`);
-  }
+  const out = parseEvalOptions(args, { maxCostUsd: null }, 'native');
   // Unattended callers (LCARS recipe profiles) select the model by environment.
   out.model ??= env.REPO_SKILL_EVALS_MODEL || undefined;
   if (!out.model) throw Error('Native evals require an explicit --model or REPO_SKILL_EVALS_MODEL');
@@ -45,8 +34,7 @@ export function parseOptions(args, env = process.env) {
     process.stderr.write(`Ignoring --max-cost-usd ${out.maxCostUsd}: REPO_SKILL_EVALS_QUOTA_BILLED=1 declares quota billing with no USD usage\n`);
     out.maxCostUsd = null;
   }
-  if (!Number.isInteger(out.concurrency) || out.concurrency < 1 || out.concurrency > 2 || !Number.isFinite(out.threshold) || out.threshold < 0 || out.threshold > 1 || (out.maxCostUsd !== null && (!Number.isFinite(out.maxCostUsd) || out.maxCostUsd <= 0))) throw Error('Invalid native eval options');
-  return out;
+  return validateEvalOptions(out, 'Invalid native eval options');
 }
 export function nativeCost(usage) {
   const cost = usage?.cost;

@@ -111,7 +111,6 @@ export function renderRenovateConfig() {
   return `${JSON.stringify({
     $schema: 'https://docs.renovatebot.com/renovate-schema.json',
     extends: ['github>jlapenna/repo-tools//renovate-preset'],
-    vulnerabilityAlerts: { enabled: true, labels: ['bot:renovate', 'type:security'] },
   }, null, 2)}\n`;
 }
 

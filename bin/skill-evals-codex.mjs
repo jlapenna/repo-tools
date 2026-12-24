@@ -7,7 +7,7 @@ import { createInterface } from "node:readline";
 import { appendFileSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { evaluateCases } from "./skill-evals-engine.mjs";
+import { evaluateCases, parseEvalOptions, validateEvalOptions } from "./skill-evals-engine.mjs";
 export { readTools, TOOLS } from "./skill-evals-tools.mjs";
 
 export const DEFAULT_MODEL = "gpt-6.1-sol";
@@ -64,48 +64,15 @@ export function tokenCost(usage, model) {
   );
 }
 export function parseOptions(args) {
-  const out = {
-    model: DEFAULT_MODEL,
-    judgeModel: DEFAULT_MODEL,
-    concurrency: 1,
-    threshold: 1,
-    maxCostUsd: 12,
-  };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i],
-      v = () => {
-        if (++i >= args.length) throw Error(`${a} needs a value`);
-        return args[i];
-      };
-    if (a === "--model") out.model = v();
-    else if (a === "--judge-model") out.judgeModel = v();
-    else if (a === "--max-cost-usd") out.maxCostUsd = Number(v());
-    else if (a === "-j" || a === "--concurrency") out.concurrency = Number(v());
-    else if (a === "--threshold") out.threshold = Number(v());
-    else if (a === "--case") out.case = v();
-    else if (a === "--ablation") {
-      out.ablation = v();
-      if (!["none", "with-without"].includes(out.ablation))
-        throw Error("Codex evals support --ablation none or with-without");
-    } else if (a === "--keep-temp") {
-      /* all traces are retained by the shared history */
-    } else throw Error(`Unsupported Codex eval option: ${a}`);
-  }
+  const out = parseEvalOptions(
+    args,
+    { model: DEFAULT_MODEL, judgeModel: DEFAULT_MODEL, maxCostUsd: 12 },
+    "Codex",
+  );
   for (const m of [out.model, out.judgeModel])
     if (!PRICES[m])
       throw Error(`No reviewed cost estimate for Codex model ${m}`);
-  if (
-    !Number.isFinite(out.maxCostUsd) ||
-    out.maxCostUsd <= 0 ||
-    !Number.isInteger(out.concurrency) ||
-    out.concurrency < 1 ||
-    out.concurrency > 2 ||
-    !Number.isFinite(out.threshold) ||
-    out.threshold < 0 ||
-    out.threshold > 1
-  )
-    throw Error("Invalid Codex budget, concurrency (1-2), or threshold");
-  return out;
+  return validateEvalOptions(out, "Invalid Codex budget, concurrency (1-2), or threshold");
 }
 export class CodexClient {
   constructor({ env = process.env, start = spawn } = {}) {
