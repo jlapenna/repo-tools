@@ -85,7 +85,9 @@ health checks.
   refs and local remote. Equivalent command sequences earn the same reward.
   Check each exported task with its oracle, a no-op and plausible partial
   solutions before comparing agents. Report timeouts separately from scored
-  attempts and keep skill loading distinct from task success.
+  attempts and keep skill loading distinct from task success. On Linux with
+  Bubblewrap, run `bash evals/worktree-hygiene/challenge.test.sh` to check
+  both exported setups and graders offline without a model or image build.
 - `repo-skill-evals-job [--work DIR] [--shard I/N] [--history-remote REMOTE] [--history-rclone-config FILE] <repo-skill-evals options> [-- <runner options>]`
   — the scheduled-job form of `repo-skill-evals`. It runs the evaluator at
   most once per work directory (default `${TMPDIR:-/tmp}/skill-evals`),
