@@ -70,7 +70,22 @@ health checks.
 - `repo-skill-evals harbor --evals FILE --out DIR` exports opt-in executable
   tasks from the same suite for workstation Docker. See the
   [evals format](plugins/repo-tools/skills/skill-evals/references/evals-format.md)
-  for both input formats and the dirty-worktree example.
+  for both input formats. In [worktree-hygiene](evals/worktree-hygiene/evals.json),
+  keep `dirty-worktree` as the original baseline. Score the harder tasks
+  separately by name, apart from that baseline and the read-only rubric.
+
+  - `occupied-handoff` requires a fresh linked checkout at the current local
+    remote tip despite stale tracking data, an occupied path and an existing
+    private branch. Leave only the requested edit unstaged.
+  - `recover-staged` requires identifying the saved index from the requested
+    fast-forward and staging just one executable file in a fresh linked
+    checkout. Preserve other paths at the current base.
+
+  Both grade final Git state, including the original checkouts, private work,
+  refs and local remote. Equivalent command sequences earn the same reward.
+  Check each exported task with its oracle, a no-op and plausible partial
+  solutions before comparing agents. Report timeouts separately from scored
+  attempts and keep skill loading distinct from task success.
 - `repo-skill-evals-job [--work DIR] [--shard I/N] [--history-remote REMOTE] [--history-rclone-config FILE] <repo-skill-evals options> [-- <runner options>]`
   — the scheduled-job form of `repo-skill-evals`. It runs the evaluator at
   most once per work directory (default `${TMPDIR:-/tmp}/skill-evals`),
