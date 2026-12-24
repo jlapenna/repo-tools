@@ -22,7 +22,7 @@ on:
     # pre-commit hooks, the agent plugin and its marketplace manifests. A path
     # not listed here releases, including one added later.
     paths-ignore:
-      # This repository's CI, infrastructure, jobs, contributor agent settings,
+      # This repository's CI, jobs, contributor agent settings,
       # documentation, skill evals and build inputs.
       - .claude/**
       - .codex/**
@@ -32,7 +32,6 @@ on:
       - eslint/src/**
       - eslint/test/**
       - evals/**
-      - infra/**
       - scripts/**
       - .gitignore
       - AGENTS.md

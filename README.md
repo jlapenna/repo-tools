@@ -424,8 +424,8 @@ A merge that changes only files no consumer receives cuts no release, and the
 changelog may not list it. `paths-ignore` in
 `.github/workflows/release-please.yml` holds the list:
 
-- this repository's CI, infrastructure, jobs and contributor agent settings
-  (`.github/`, `infra/`, `.lcars/`, `.claude/`, `.codex/`), `docs/`, `evals/`
+- this repository's CI, jobs and contributor agent settings
+  (`.github/`, `.lcars/`, `.claude/`, `.codex/`), `docs/`, `evals/`
   and the build inputs `scripts/`, `eslint/src/` and `eslint/test/`;
 - `README.md`, `AGENTS.md`, `ARCHITECTURE.md`, the lockfile and
   `pnpm-workspace.yaml`, `release-please-config.json`, and `renovate.json`

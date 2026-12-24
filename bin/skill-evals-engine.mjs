@@ -10,6 +10,45 @@ const judgeSchema = {
   required: ["passed", "explanation"],
   additionalProperties: false,
 };
+
+export function parseEvalOptions(args, defaults, label) {
+  const out = { concurrency: 1, threshold: 1, ...defaults };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i],
+      value = () => {
+        if (++i === args.length) throw Error(`${a} needs a value`);
+        return args[i];
+      };
+    if (a === "--model") out.model = value();
+    else if (a === "--judge-model") out.judgeModel = value();
+    else if (a === "--max-cost-usd") out.maxCostUsd = Number(value());
+    else if (a === "-j" || a === "--concurrency") out.concurrency = Number(value());
+    else if (a === "--threshold") out.threshold = Number(value());
+    else if (a === "--case") out.case = value();
+    else if (a === "--ablation") {
+      out.ablation = value();
+      if (!["none", "with-without"].includes(out.ablation))
+        throw Error(`${label[0].toUpperCase()}${label.slice(1)} evals support --ablation none or with-without`);
+    } else if (a !== "--keep-temp") {
+      throw Error(`Unsupported ${label} eval option: ${a}`);
+    }
+  }
+  return out;
+}
+
+export function validateEvalOptions(out, message) {
+  if (
+    !Number.isInteger(out.concurrency) ||
+    out.concurrency < 1 ||
+    out.concurrency > 2 ||
+    !Number.isFinite(out.threshold) ||
+    out.threshold < 0 ||
+    out.threshold > 1 ||
+    (out.maxCostUsd !== null && (!Number.isFinite(out.maxCostUsd) || out.maxCostUsd <= 0))
+  )
+    throw Error(message);
+  return out;
+}
 export async function evaluateCases(
   plugin,
   resultsFile,
@@ -205,7 +244,7 @@ export async function evaluateCases(
       if (c.arms.without && judged && without.length === spec.runs)
         c.aggregates.withoutScore =
           without.reduce((sum, r) => sum + r.graders.filter((g) => g.passed).length / judged, 0) / without.length;
-      if (results.partial || Object.values(c.arms).some((runs) => runs.some((r) => r.error))) break; // provider failures are not retried across every case // provider failures are not retried across every case
+      if (results.partial || Object.values(c.arms).some((runs) => runs.some((r) => r.error))) break; // provider failures are not retried across every case
     }
   } catch (e) {
     results.partial = true;

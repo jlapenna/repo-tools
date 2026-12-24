@@ -462,3 +462,9 @@ test("Renovate keeps managing a branch the Agent LCARS App refreshed", () => {
   assert.ok(regex.test(author));
   assert.ok(!regex.test(`x${author}`) && !regex.test("renovate@example.com"));
 });
+
+test("security fixes override consumer holds", () => {
+  // Renovate copies this object into `force`; only an explicit enabled: true
+  // overrides a packageRules entry that sets enabled: false.
+  assert.equal(preset.vulnerabilityAlerts.enabled, true);
+});
