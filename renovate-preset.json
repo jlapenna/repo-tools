@@ -63,6 +63,7 @@
     "nodeMaxMemory": 1536
   },
   "vulnerabilityAlerts": {
+    "enabled": true,
     "labels": ["bot:renovate", "type:security"]
   },
   "osvVulnerabilityAlerts": true,
