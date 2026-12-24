@@ -232,18 +232,26 @@ export function resolveHindsightConnection({
     ? gitInfo.mainCheckoutDir
     : path.resolve(cwd);
 
-  let mappedBank = '';
-  if (fileCfg.mapPathToBank && typeof fileCfg.mapPathToBank === 'object') {
+  function longestPrefixValue(entries, isValid, fallback) {
+    if (!entries || typeof entries !== 'object') return fallback;
     let bestLen = -1;
-    for (const [rawPrefix, targetBank] of Object.entries(fileCfg.mapPathToBank)) {
-      if (typeof targetBank !== 'string' || !targetBank) continue;
+    let best = fallback;
+    for (const [rawPrefix, value] of Object.entries(entries)) {
+      if (!isValid(value)) continue;
       const match = pathMatchesPrefix(matchTarget, rawPrefix, home);
       if (match.matched && match.length > bestLen) {
         bestLen = match.length;
-        mappedBank = targetBank;
+        best = value;
       }
     }
+    return best;
   }
+
+  const mappedBank = longestPrefixValue(
+    fileCfg.mapPathToBank,
+    (bank) => typeof bank === 'string' && bank.length > 0,
+    '',
+  );
 
   const template =
     fileCfg.bankIdTemplate ||
@@ -268,18 +276,11 @@ export function resolveHindsightConnection({
       ? expandTemplate(template)
       : fileCfg.bankId || env.HINDSIGHT_BANK_ID || expandTemplate(template));
 
-  let pathOverrides = {};
-  if (fileCfg.paths && typeof fileCfg.paths === 'object') {
-    let bestLen = -1;
-    for (const [rawPrefix, section] of Object.entries(fileCfg.paths)) {
-      if (!section || typeof section !== 'object' || Array.isArray(section)) continue;
-      const match = pathMatchesPrefix(matchTarget, rawPrefix, home);
-      if (match.matched && match.length > bestLen) {
-        bestLen = match.length;
-        pathOverrides = section;
-      }
-    }
-  }
+  const pathOverrides = longestPrefixValue(
+    fileCfg.paths,
+    (section) => section !== null && typeof section === 'object' && !Array.isArray(section),
+    {},
+  );
 
   const bankSection =
     fileCfg.banks && typeof fileCfg.banks === 'object'
@@ -397,9 +398,7 @@ export function resolveHindsightConnection({
   const defaultCloud = normalizeUrl(DEFAULT_CLOUD_API_URL, 'default');
   let serverMode = 'cloud';
   let apiPort = DEFAULT_DAEMON_PORT;
-  let effectiveUrl = defaultCloud.url;
-  let effectiveOrigin = defaultCloud.origin;
-  let effectiveHostname = defaultCloud.hostname;
+  let endpoint = defaultCloud;
   let apiToken = '';
   let tokenBoundToOrigin = false;
   let explicitlyClearedToken = false;
@@ -407,7 +406,7 @@ export function resolveHindsightConnection({
   let suppressEnvTokenFileFallback = false;
 
   for (const layer of layers) {
-    const prevOrigin = effectiveOrigin;
+    const prevOrigin = endpoint.origin;
     const prevMode = serverMode;
     const hasUrl = layer.apiUrl !== undefined;
     const hasMode = layer.serverMode !== undefined;
@@ -422,35 +421,24 @@ export function resolveHindsightConnection({
     if (hasMode) serverMode = layer.serverMode;
 
     if (hasMode && serverMode === 'daemon') {
-      const parsed = normalizeUrl(`http://127.0.0.1:${apiPort}`, layer.label);
-      effectiveUrl = parsed.url;
-      effectiveOrigin = parsed.origin;
-      effectiveHostname = parsed.hostname;
+      endpoint = normalizeUrl(`http://127.0.0.1:${apiPort}`, layer.label);
     } else if (hasUrl) {
-      const parsed = normalizeUrl(layer.apiUrl, layer.label);
-      effectiveUrl = parsed.url;
-      effectiveOrigin = parsed.origin;
-      effectiveHostname = parsed.hostname;
+      endpoint = normalizeUrl(layer.apiUrl, layer.label);
       if (!hasMode) {
         serverMode =
-          parsed.origin === defaultCloud.origin ? 'cloud' : 'self-hosted';
+          endpoint.origin === defaultCloud.origin ? 'cloud' : 'self-hosted';
       }
     } else if (serverMode === 'daemon' && hasPort) {
-      const parsed = normalizeUrl(`http://127.0.0.1:${apiPort}`, layer.label);
-      effectiveUrl = parsed.url;
-      effectiveOrigin = parsed.origin;
-      effectiveHostname = parsed.hostname;
+      endpoint = normalizeUrl(`http://127.0.0.1:${apiPort}`, layer.label);
     } else if (
       hasMode &&
       serverMode === 'cloud' &&
-      (prevMode !== 'cloud' || effectiveOrigin !== defaultCloud.origin)
+      (prevMode !== 'cloud' || endpoint.origin !== defaultCloud.origin)
     ) {
-      effectiveUrl = defaultCloud.url;
-      effectiveOrigin = defaultCloud.origin;
-      effectiveHostname = defaultCloud.hostname;
+      endpoint = defaultCloud;
     }
 
-    const originChanged = effectiveOrigin !== prevOrigin;
+    const originChanged = endpoint.origin !== prevOrigin;
     const switchedToDaemon = serverMode === 'daemon' && prevMode !== 'daemon';
 
     if (serverMode === 'daemon') {
@@ -477,7 +465,7 @@ export function resolveHindsightConnection({
   }
 
   const isCloudTarget =
-    serverMode === 'cloud' && effectiveOrigin === defaultCloud.origin;
+    serverMode === 'cloud' && endpoint.origin === defaultCloud.origin;
 
   if (
     !apiToken &&
@@ -488,7 +476,7 @@ export function resolveHindsightConnection({
     const explicitTokenFile = env.HINDSIGHT_TOKEN_FILE;
     const tokenFile =
       explicitTokenFile ||
-      (!isLoopbackHostname(effectiveHostname)
+      (!isLoopbackHostname(endpoint.hostname)
         ? '/run/hindsight/hindsight-api-token'
         : '');
     if (tokenFile && existsSync(tokenFile)) {
@@ -498,13 +486,13 @@ export function resolveHindsightConnection({
 
   if (!apiToken && isCloudTarget) {
     throw new DreamError(
-      `No Hindsight API token found for Cloud (${effectiveUrl}) in ${configPath}, HINDSIGHT_API_TOKEN, or HINDSIGHT_TOKEN_FILE.`,
+      `No Hindsight API token found for Cloud (${endpoint.url}) in ${configPath}, HINDSIGHT_API_TOKEN, or HINDSIGHT_TOKEN_FILE.`,
       2,
     );
   }
 
   return {
-    apiUrl: effectiveUrl,
+    apiUrl: endpoint.url,
     apiToken,
     serverMode,
     bankId: resolvedBank,
