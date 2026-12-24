@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.8.2](https://github.com/jlapenna/repo-tools/compare/v5.8.1...v5.8.2) (2026-12-24)
+
+
+### Code Refactoring
+
+* remove redundant adopt, pnpm pin, infra paths and eval option copies ([#443](https://github.com/jlapenna/repo-tools/issues/443)) ([4627c5a](https://github.com/jlapenna/repo-tools/commit/4627c5a5c773745e86cd5d5960987aa56f5afa70))
+
 ## [5.8.1](https://github.com/jlapenna/repo-tools/compare/v5.8.0...v5.8.1) (2026-12-23)
 
 
