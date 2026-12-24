@@ -513,6 +513,50 @@ test('CLI end-to-end against mock Hindsight API enforces curation guards and rec
   }
 });
 
+test('bank and endpoint use the longest valid path prefix and keep the first match on ties', (t) => {
+  const home = mkdtempSync(path.join(tmpdir(), 'hindsight-prefix-'));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const config = path.join(home, 'coding-agent.json');
+  const tokenFile = path.join(home, 'token');
+  writeFileSync(tokenFile, 'fallback-token');
+  writeFileSync(config, JSON.stringify({
+    bankId: 'default-bank',
+    apiUrl: 'https://default.example.test',
+    apiToken: 'default-token',
+    mapPathToBank: {
+      '~/team': 'team-bank',
+      '~/team/app': 'app-bank',
+      [path.join(home, 'team', 'app')]: 'tied-bank',
+      '~/team/app/src': '',
+      '~/team/app/src/lib': 42,
+    },
+    paths: {
+      '~/team': { apiUrl: 'https://team.example.test' },
+      '~/team/app': { apiUrl: 'https://app.example.test' },
+      [path.join(home, 'team', 'app')]: { apiUrl: 'https://tied.example.test' },
+      '~/team/app/src': [],
+      '~/team/app/src/lib': null,
+    },
+  }));
+  const resolve = (dir) => {
+    const cwd = path.join(home, dir);
+    mkdirSync(cwd, { recursive: true });
+    return resolveHindsightConnection({
+      cwd, home, env: { HINDSIGHT_CONFIG: config, HINDSIGHT_TOKEN_FILE: tokenFile },
+    });
+  };
+
+  const nested = resolve('team/app/src/lib');
+  assert.equal(nested.bankId, 'app-bank');
+  assert.equal(nested.apiUrl, 'https://app.example.test');
+  assert.equal(nested.apiToken, '');
+
+  const sibling = resolve('team-other');
+  assert.equal(sibling.bankId, 'default-bank');
+  assert.equal(sibling.apiUrl, 'https://default.example.test');
+  assert.equal(sibling.apiToken, 'default-token');
+});
+
 test('resolveHindsightConnection enforces layered disabled precedence and optInOnly / optInPaths fail-closed', () => {
   const tmp = mkdtempSync(path.join(tmpdir(), 'hindsight-dream-privacy-'));
   try {
