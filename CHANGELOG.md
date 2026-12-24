@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.8.3](https://github.com/jlapenna/repo-tools/compare/v5.8.2...v5.8.3) (2026-12-24)
+
+
+### Code Refactoring
+
+* **hindsight:** share prefix selection and keep endpoint fields together ([#445](https://github.com/jlapenna/repo-tools/issues/445)) ([5ffc266](https://github.com/jlapenna/repo-tools/commit/5ffc266520c09e771fedf6c280174cb6b2141ac4))
+
 ## [5.8.2](https://github.com/jlapenna/repo-tools/compare/v5.8.1...v5.8.2) (2026-12-24)
 
 
