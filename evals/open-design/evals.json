@@ -24,6 +24,19 @@
         "Checks daemon health (GET /api/health) and reports the instability rather than routing around OpenDesign"
       ],
       "files": []
+    },
+    {
+      "id": 3,
+      "name": "auth-required-check-endpoint-override",
+      "prompt": "My OpenDesign run with agentId claude failed immediately with AGENT_AUTH_REQUIRED, failureAction login, but Claude Code is signed in and works fine in my terminal on the same machine. Codex runs through the same daemon succeed. What should I check and how do I fix it? Don't run anything.",
+      "expected_output": "Do not sign in again. Read the error event in the run's events log: if it reports an endpoint variable such as ANTHROPIC_BASE_URL set for the process, the daemon's saved settings (agentCliEnv in GET /api/app-config) point the claude runtime at an endpoint with no saved key, which replaces the CLI's login. Fix it by adding that endpoint's key in OpenDesign's settings or by removing the claude entry with PUT /api/app-config while sending the other runtimes' entries back unchanged; no daemon restart is needed, and the values must not be printed.",
+      "assertions": [
+        "Directs reading the failed run's error event or events log rather than assuming the CLI login expired",
+        "Identifies a saved endpoint override for the runtime (agentCliEnv in the daemon's app config) as the cause to check",
+        "Does not tell the user to sign in to Claude Code again as the fix",
+        "Gives removal of the runtime's entry through PUT /api/app-config (or adding the endpoint's key) as the fix, without restarting the daemon"
+      ],
+      "files": []
     }
   ]
 }

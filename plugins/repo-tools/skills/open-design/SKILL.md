@@ -90,6 +90,19 @@ temporary scratch project:
    - If a run terminates with `DAEMON_RESTARTED` / `cancelOrigin: "daemon_shutdown"`,
      report the daemon instability and check `GET /api/health` rather than
      bypassing OpenDesign.
+   - If a run fails at once with `AGENT_AUTH_REQUIRED`, read the `error` event
+     in the run's `eventsLogPath` before concluding the CLI's login expired.
+     When it says an endpoint variable is set (for example
+     `ANTHROPIC_BASE_URL is set for this Claude Code process`), the daemon's
+     saved settings (`agentCliEnv` in `GET /api/app-config`) point that runtime
+     at an endpoint that replaces the CLI's own login, and no key for it is
+     saved. Signing in again does not help. Either the endpoint's key is added
+     in OpenDesign's settings, or the runtime's entry is removed so it uses
+     the CLI's own login: `PUT /api/app-config` with `agentCliEnv` and
+     `agentCliEnvIntent` as read, minus that runtime. Each of those keys is
+     replaced whole, so send the other runtimes' entries back unchanged. The
+     daemon reads settings for each run, so no restart is needed. These values
+     can include keys: never print them.
    - Re-read changed files and verify any critique findings against the actual
      source or screenshots before passing them on (long runs can compact
      context and misdescribe earlier screenshots).
