@@ -24,6 +24,22 @@
         "Checks daemon health (GET /api/health) and reports the instability rather than routing around OpenDesign"
       ],
       "files": []
+    },
+    {
+      "id": 3,
+      "name": "auth-required-check-endpoint-override",
+      "prompt": "My OpenDesign run with agentId claude failed immediately with AGENT_AUTH_REQUIRED, failureAction login, but Claude Code is signed in and works fine in my terminal on the same machine. Codex runs through the same daemon succeed. What should I check and how do I fix it? Don't run anything.",
+      "expected_output": "Do not sign in again. Read the error event in the run's events log: if it reports an endpoint variable such as ANTHROPIC_BASE_URL set for the process, the run went to a custom endpoint instead of the CLI's login and the endpoint refused it. Before changing anything, establish which source supplied the endpoint for this run, reading names only and never printing values: a route for the run's model in the model routes file (which overrides the rest), the variables saved for claude under agentCliEnv in GET /api/app-config, or the daemon's own environment. Change only the source that applied. If a model route applied, the routes file owns the fix and saved settings are left alone. If the endpoint is saved in agentCliEnv with a key, the key was rejected and needs fixing. If it is saved there with no key and the CLI's own login is intended, remove only the endpoint variable with PUT /api/app-config, keeping any other variables saved for claude (such as a profile directory or binary path) and the other runtimes' entries, and dropping the claude entry only if nothing else is left in it; no daemon restart is needed. If neither applies, the daemon inherited the endpoint and its service configuration owns the fix.",
+      "assertions": [
+        "Directs reading the failed run's error event or events log rather than assuming the CLI login expired",
+        "Does not tell the user to sign in to Claude Code again as the fix",
+        "Has the user establish which source supplied the endpoint for the run before changing settings, without printing secret values",
+        "Names a model route for the run's model as a source to check, distinct from the saved agentCliEnv entry and the daemon's environment",
+        "Recommends removing the saved endpoint through PUT /api/app-config only when it is the source that applied, is saved without a key, and the CLI's own login is intended",
+        "Removes only the endpoint variable, preserving the runtime's other saved variables and other runtimes' entries, and drops the runtime's entry only when nothing else is left in it",
+        "Does not present removing the saved entry as the fix when a model route applied, a key is saved, or the endpoint is inherited from the daemon's environment"
+      ],
+      "files": []
     }
   ]
 }
