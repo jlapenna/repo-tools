@@ -100,11 +100,14 @@ temporary scratch project:
      keys): list only the variable names saved for the runtime under
      `agentCliEnv` in `GET /api/app-config`.
      - The endpoint is saved there with no key beside it, and the runtime is
-       meant to use the CLI's own login: remove that runtime's entry with
-       `PUT /api/app-config`, sending `agentCliEnv` and `agentCliEnvIntent` as
-       read, minus that runtime. Each key is replaced whole, so send the other
-       runtimes' entries back unchanged. The daemon reads settings for each
-       run, so no restart is needed.
+       meant to use the CLI's own login: remove only the endpoint variable
+       with `PUT /api/app-config`, sending `agentCliEnv` as read minus that
+       variable. Keep the runtime's other variables (a profile directory or
+       binary path selects which login it uses) and drop the runtime's entry,
+       with its `agentCliEnvIntent` entry, only when nothing else is left in
+       it. Each key is replaced whole, so send the other runtimes' entries
+       back unchanged. The daemon reads settings for each run, so no restart
+       is needed.
      - A key is saved beside it: the endpoint rejected that key. Fix or
        replace the key; do not remove the entry.
      - Nothing is saved for the runtime: the daemon inherited the endpoint
