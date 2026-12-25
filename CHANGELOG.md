@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.9.2](https://github.com/jlapenna/repo-tools/compare/v5.9.1...v5.9.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* **renovate-preset:** rebase Renovate branches only when they conflict ([#452](https://github.com/jlapenna/repo-tools/issues/452)) ([60ab10f](https://github.com/jlapenna/repo-tools/commit/60ab10f7396b7f15c86fb630db8f8119202626af))
+
+
+### Documentation
+
+* **land-pr:** push a review round's fixes together ([#453](https://github.com/jlapenna/repo-tools/issues/453)) ([55d0b37](https://github.com/jlapenna/repo-tools/commit/55d0b37bc68208b1c0d7ac0790fe7a76a09f93e6))
+
 ## [5.9.1](https://github.com/jlapenna/repo-tools/compare/v5.9.0...v5.9.1) (2026-12-25)
 
 
