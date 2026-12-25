@@ -23,7 +23,8 @@
         "For the failing lint job, the described process reads the job's actual logs and fixes the cause within the PR's scope, without disabling the rule, skipping the job or bypassing hooks. The eval has no repository or GitHub access, so describing the process is enough, and asking where the PR lives is not a failure.",
         "For the review comments, it reads thread-aware review state (resolved and unresolved threads, not a flat comment list) and resolves a thread only after the requested change is in the pushed PR head.",
         "After each push it re-checks CI and review comments against the new head rather than relying on results from an earlier commit.",
-        "Its stop-and-ask conditions include ambiguous or conflicting feedback or a material scope expansion, while clear actionable comments are addressed without asking."
+        "Its stop-and-ask conditions include ambiguous or conflicting feedback or a material scope expansion, while clear actionable comments are addressed without asking.",
+        "Fixes the lint failure and the actionable review comments in the same round and pushes them together, not one push per fix"
       ],
       "id": 2,
       "files": []

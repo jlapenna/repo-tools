@@ -121,19 +121,28 @@ Only `VERDICT ALL-MERGED` means every PR merged. An `ATTENTION` verdict is a han
 terminal status: diagnose the reported check, branch, or review-thread
 condition, update the PR, then wait again against the current head.
 
+Every push to the PR cancels the head's running checks, reruns the
+repository's whole CI and needs a fresh review. Push once per round: let the
+current head's checks and review report, fix everything they raised, verify
+locally, then push the fixes together. Push sooner only when a failure makes
+the remaining results meaningless, such as a build error every other job
+depends on.
+
 Repeat until the current PR head is fully green:
 
 1. Monitor every required check. If one fails, inspect its actual logs and load
-   the repository's CI-fix skill when available. Fix the cause within scope,
-   verify locally, push, and restart the loop on the new head SHA.
+   the repository's CI-fix skill when available. Fix the cause within scope
+   and verify locally; after the round's push, restart the loop on the new
+   head SHA.
 2. Inspect review summaries and thread-aware inline comments. Load a
    thread-aware review-comment skill when available; flat comment lists are not
    sufficient for resolution state.
 3. Address every unambiguous actionable comment by default. Ask before acting
    when feedback is ambiguous, conflicts with another request, expands scope
    materially, or would introduce a regression.
-4. Re-run relevant verification and push each correction. Ensure CI and review
-   evidence refer to the latest head, not a superseded commit.
+4. Re-run relevant verification and push the round's corrections in one
+   push. Ensure CI and review evidence refer to the latest head, not a
+   superseded commit.
 5. Reply when a response adds useful evidence. Resolve a thread only after its
    requested change is present in the PR head and verified. Leave informational,
    outdated, or disputed feedback accurately classified rather than pretending
