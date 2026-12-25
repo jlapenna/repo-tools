@@ -180,6 +180,13 @@
       "groupSlug": null
     },
     {
+      "description": "A new Python minor (3.14 to 3.15) opens its own PR instead of joining the grouped non-major PR. Wheels for a new Python can lag upstream for months, and one dependency without them fails the install; inside the group that would fail every other minor, patch and digest update each week (x1c#247: cadquery-ocp-novtk and netgen-mesher had no cp315 wheel). Alone, that PR waits red until the wheels exist and nothing else is held. It keeps the Monday schedule and automerges by itself once CI passes. matchDepNames, not matchPackageNames: the python image, .python-version (pyenv), setup-python's python-version and requires-python all extract with depName `python`, while their packageName differs by datasource. Every copy of the version moves in the one PR. Patch and digest updates of the python image stay in the grouped PR.",
+      "matchDepNames": ["python"],
+      "matchUpdateTypes": ["minor"],
+      "groupName": "python",
+      "groupSlug": "python"
+    },
+    {
       "description": "Major updates are never merged unattended, whichever bot authors the PR: they open as DRAFT pull requests with auto-merge off. Every member repo's agent-automerge-reusable.yml treats a bot login as auto-mergeable the moment a non-draft PR is opened, and it deliberately leaves drafts alone (draft is the fleet's parked state), so draftPR is the guard. Kept when self-hosted Renovate was reverted (2026-09-21): it protects the hosted-app repos too -- without it the 2026-09-20 mariadb 12->13 bump would have auto-merged on green without the MARIADB_AUTO_UPGRADE fix its data directory needed. Deliberately no status:needs-human label: that label means the maintainer must act, and a major upgrade is agent work.",
       "matchUpdateTypes": ["major"],
       "draftPR": true,
