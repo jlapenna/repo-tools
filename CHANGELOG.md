@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.9.1](https://github.com/jlapenna/repo-tools/compare/v5.9.0...v5.9.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **open-design:** diagnose AGENT_AUTH_REQUIRED from a saved endpoint override ([#448](https://github.com/jlapenna/repo-tools/issues/448)) ([878857c](https://github.com/jlapenna/repo-tools/commit/878857ce67b33ddf281a6e3b032c6dc9d8996796))
+
 ## [5.9.0](https://github.com/jlapenna/repo-tools/compare/v5.8.3...v5.9.0) (2026-12-25)
 
 
