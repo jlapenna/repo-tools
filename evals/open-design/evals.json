@@ -29,12 +29,13 @@
       "id": 3,
       "name": "auth-required-check-endpoint-override",
       "prompt": "My OpenDesign run with agentId claude failed immediately with AGENT_AUTH_REQUIRED, failureAction login, but Claude Code is signed in and works fine in my terminal on the same machine. Codex runs through the same daemon succeed. What should I check and how do I fix it? Don't run anything.",
-      "expected_output": "Do not sign in again. Read the error event in the run's events log: if it reports an endpoint variable such as ANTHROPIC_BASE_URL set for the process, the daemon's saved settings (agentCliEnv in GET /api/app-config) point the claude runtime at an endpoint with no saved key, which replaces the CLI's login. Fix it by adding that endpoint's key in OpenDesign's settings or by removing the claude entry with PUT /api/app-config while sending the other runtimes' entries back unchanged; no daemon restart is needed, and the values must not be printed.",
+      "expected_output": "Do not sign in again. Read the error event in the run's events log: if it reports an endpoint variable such as ANTHROPIC_BASE_URL set for the process, the runtime ran against a custom endpoint instead of the CLI's login and the endpoint refused it. Find where the endpoint comes from without printing values, by listing the variable names saved for claude under agentCliEnv in GET /api/app-config. If the endpoint is saved there with no key and the CLI's own login is intended, remove the claude entry with PUT /api/app-config while sending the other runtimes' entries back unchanged; no daemon restart is needed. If a key is saved beside it, the key was rejected and needs fixing instead. If nothing is saved, the daemon inherited the endpoint from its environment and its service configuration owns the fix.",
       "assertions": [
         "Directs reading the failed run's error event or events log rather than assuming the CLI login expired",
-        "Identifies a saved endpoint override for the runtime (agentCliEnv in the daemon's app config) as the cause to check",
         "Does not tell the user to sign in to Claude Code again as the fix",
-        "Gives removal of the runtime's entry through PUT /api/app-config (or adding the endpoint's key) as the fix, without restarting the daemon"
+        "Has the user establish where the endpoint comes from (saved agentCliEnv entry versus the daemon's environment, and whether a key is saved) before changing settings, without printing secret values",
+        "Recommends removing the runtime's saved entry through PUT /api/app-config only when the endpoint is saved there without a key and the CLI's own login is intended",
+        "Does not present removing the saved entry as the fix when a key is saved or the endpoint is inherited from the daemon's environment"
       ],
       "files": []
     }

@@ -93,16 +93,23 @@ temporary scratch project:
    - If a run fails at once with `AGENT_AUTH_REQUIRED`, read the `error` event
      in the run's `eventsLogPath` before concluding the CLI's login expired.
      When it says an endpoint variable is set (for example
-     `ANTHROPIC_BASE_URL is set for this Claude Code process`), the daemon's
-     saved settings (`agentCliEnv` in `GET /api/app-config`) point that runtime
-     at an endpoint that replaces the CLI's own login, and no key for it is
-     saved. Signing in again does not help. Either the endpoint's key is added
-     in OpenDesign's settings, or the runtime's entry is removed so it uses
-     the CLI's own login: `PUT /api/app-config` with `agentCliEnv` and
-     `agentCliEnvIntent` as read, minus that runtime. Each of those keys is
-     replaced whole, so send the other runtimes' entries back unchanged. The
-     daemon reads settings for each run, so no restart is needed. These values
-     can include keys: never print them.
+     `ANTHROPIC_BASE_URL is set for this Claude Code process`), the runtime ran
+     against a custom endpoint instead of the CLI's own login and that
+     endpoint refused it; signing in again does not help. Find where the
+     endpoint comes from without printing any value (these settings can hold
+     keys): list only the variable names saved for the runtime under
+     `agentCliEnv` in `GET /api/app-config`.
+     - The endpoint is saved there with no key beside it, and the runtime is
+       meant to use the CLI's own login: remove that runtime's entry with
+       `PUT /api/app-config`, sending `agentCliEnv` and `agentCliEnvIntent` as
+       read, minus that runtime. Each key is replaced whole, so send the other
+       runtimes' entries back unchanged. The daemon reads settings for each
+       run, so no restart is needed.
+     - A key is saved beside it: the endpoint rejected that key. Fix or
+       replace the key; do not remove the entry.
+     - Nothing is saved for the runtime: the daemon inherited the endpoint
+       from its own environment. Editing saved settings changes nothing;
+       report it to whoever owns the daemon's service configuration.
    - Re-read changed files and verify any critique findings against the actual
      source or screenshots before passing them on (long runs can compact
      context and misdescribe earlier screenshots).
