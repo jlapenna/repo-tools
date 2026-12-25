@@ -494,3 +494,14 @@ test("security fixes override consumer holds", () => {
   // overrides a packageRules entry that sets enabled: false.
   assert.equal(preset.vulnerabilityAlerts.enabled, true);
 });
+
+test("a moving base branch alone never rebases a Renovate branch", () => {
+  const rebasesWhenBehind = ["auto", "behind-base-branch", "automerging"];
+  assert.equal(preset.rebaseWhen, "conflicted");
+  for (const rule of [...rules, preset.lockFileMaintenance]) {
+    assert.ok(
+      !rebasesWhenBehind.includes(rule.rebaseWhen),
+      `rule rebases on every base move: ${rule.description}`,
+    );
+  }
+});
