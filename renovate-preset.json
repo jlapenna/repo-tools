@@ -42,14 +42,25 @@
     "auto-merge workflow pushes repo-adopt's refreshed files onto a Renovate PR",
     "that bumps repo-tools (Mend-hosted Renovate cannot run repo-adopt as a",
     "postUpgradeTask). Without the entry, Renovate would treat that branch as",
-    "edited and stop rebasing and updating it."
+    "edited and stop rebasing and updating it.",
+    "rebaseWhen is conflicted, not auto. With automerge on, auto rebases a",
+    "branch every time the base branch moves (docs: updating-rebasing), and",
+    "each rebase is a new commit that reruns the repository's whole CI. In the",
+    "eight days to 2026-12-25 Renovate pushed 81 commits to sprinkles' ten",
+    "branches and 116 to agent-lcars' fourteen; CI on commits it later",
+    "replaced used 81 runner-hours across sprinkles, agent-lcars and homelab,",
+    "about a tenth of the fleet's runner time. No fleet ruleset requires an",
+    "up-to-date branch (Homelab's protect-main module defaults",
+    "strict_required_status_checks_policy to false), so GitHub merges a green",
+    "branch that is behind. A conflict or a newer dependency version still",
+    "regenerates the branch and reruns its checks."
   ],
   "extends": ["config:recommended"],
   "semanticCommits": "enabled",
   "labels": ["bot:renovate", "type:dependency-update"],
   "postUpdateOptions": ["gomodTidy"],
   "platformAutomerge": true,
-  "rebaseWhen": "auto",
+  "rebaseWhen": "conflicted",
   "gitIgnoredAuthors": [
     "/^311841118\\+agent-lcars\\[bot\\]@users\\.noreply\\.github\\.com$/"
   ],
