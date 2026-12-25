@@ -77,6 +77,10 @@ trusted production state or physical hardware, read
   architecture in PR CI) instead of pinning the dependency or narrowing
   automerge; either of those is a new pin that needs operator approval.
   Major updates keep the shared preset's draft, no-automerge policy.
+- A new Python minor opens its own PR in the shared preset, outside the
+  grouped non-major PR. When a dependency has no wheel for it yet, leave that
+  PR open and failing until upstream publishes one; it blocks nothing else.
+  Do not add a Python ceiling to clear it.
 - Closing a Renovate PR without merging it rejects that branch and title:
   Renovate does not propose the same branch and title again. For a single
   update that means that version, or that major for a major update; a newer

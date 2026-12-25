@@ -393,6 +393,32 @@ test("annotated pins open their own PRs, outside the grouped non-major PR", () =
   assert.equal(rules[own].automerge, undefined);
 });
 
+test("a new Python minor opens its own PR, so missing wheels cannot block the grouped PR", () => {
+  const group = rules.findIndex((r) => r.groupSlug === "all-minor-patch");
+  const own = rules.findIndex((r) => r.groupSlug === "python");
+  assert.ok(own > group, "the Python rule must follow the group rule");
+  const rule = rules[own];
+  // depName is `python` for the image, .python-version, setup-python and
+  // requires-python; packageName is not.
+  assert.deepEqual(rule.matchDepNames, ["python"]);
+  assert.equal(rule.matchPackageNames, undefined);
+  // Only the minor leaves the group: patch and digest refreshes of the
+  // python image cannot lack wheels.
+  assert.deepEqual(rule.matchUpdateTypes, ["minor"]);
+  assert.equal(rule.groupName, "python");
+  // It regroups and nothing else: the schedule and automerge stay the
+  // grouped rule's, and no version is held.
+  for (const key of [
+    "automerge",
+    "schedule",
+    "allowedVersions",
+    "enabled",
+    "draftPR",
+  ]) {
+    assert.equal(rule[key], undefined, `${key} is not set`);
+  }
+});
+
 test("hashed download pins move the release tag and the asset sha256 together", () => {
   const hashed = preset.customManagers[2];
   const pattern = new RegExp(hashed.matchStrings[0]);
