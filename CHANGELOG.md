@@ -1,5 +1,17 @@
 # Changelog
 
+## [5.9.0](https://github.com/jlapenna/repo-tools/compare/v5.8.3...v5.9.0) (2026-12-25)
+
+
+### Features
+
+* **renovate-preset:** open a new Python minor in its own PR ([#449](https://github.com/jlapenna/repo-tools/issues/449)) ([b597408](https://github.com/jlapenna/repo-tools/commit/b597408dee3b7c92a5bcd6cdf2d37f48666d0d9b))
+
+
+### Tests
+
+* **skill-evals:** add harder worktree handoff and recovery cases ([#447](https://github.com/jlapenna/repo-tools/issues/447)) ([a3da3a0](https://github.com/jlapenna/repo-tools/commit/a3da3a0495c766aabf39804cd1e17efb3aa2d4f8))
+
 ## [5.8.3](https://github.com/jlapenna/repo-tools/compare/v5.8.2...v5.8.3) (2026-12-24)
 
 
