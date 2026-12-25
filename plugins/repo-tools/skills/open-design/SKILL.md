@@ -93,13 +93,26 @@ temporary scratch project:
    - If a run fails at once with `AGENT_AUTH_REQUIRED`, read the `error` event
      in the run's `eventsLogPath` before concluding the CLI's login expired.
      When it says an endpoint variable is set (for example
-     `ANTHROPIC_BASE_URL is set for this Claude Code process`), the runtime ran
-     against a custom endpoint instead of the CLI's own login and that
-     endpoint refused it; signing in again does not help. Find where the
-     endpoint comes from without printing any value (these settings can hold
-     keys): list only the variable names saved for the runtime under
-     `agentCliEnv` in `GET /api/app-config`.
-     - The endpoint is saved there with no key beside it, and the runtime is
+     `ANTHROPIC_BASE_URL is set for this Claude Code process`), the run went to
+     a custom endpoint instead of the CLI's own login and that endpoint
+     refused it; signing in again does not help. Before changing anything,
+     establish which source supplied the endpoint for this run. Read names
+     only and never print values: these sources can hold keys. Each source
+     overrides the ones before it:
+     1. the daemon's own environment;
+     2. the variables saved for the runtime under `agentCliEnv` in
+        `GET /api/app-config`;
+     3. for `claude`, a route for the run's model in the model routes file
+        (by default `~/.config/mms/model-routes.json`), which supplies its own
+        endpoint and key.
+
+     Change only the source that applied and leave the others as they are:
+     - A model route applied: its endpoint or key is wrong. The routes file
+       owns the fix; saved settings are not the cause.
+     - The endpoint is saved in `agentCliEnv` with a key beside it: the
+       endpoint rejected that key. Fix or replace the key; do not remove the
+       entry.
+     - The endpoint is saved in `agentCliEnv` with no key, and the runtime is
        meant to use the CLI's own login: remove only the endpoint variable
        with `PUT /api/app-config`, sending `agentCliEnv` as read minus that
        variable. Keep the runtime's other variables (a profile directory or
@@ -108,11 +121,9 @@ temporary scratch project:
        it. Each key is replaced whole, so send the other runtimes' entries
        back unchanged. The daemon reads settings for each run, so no restart
        is needed.
-     - A key is saved beside it: the endpoint rejected that key. Fix or
-       replace the key; do not remove the entry.
-     - Nothing is saved for the runtime: the daemon inherited the endpoint
-       from its own environment. Editing saved settings changes nothing;
-       report it to whoever owns the daemon's service configuration.
+     - Neither applies: the daemon inherited the endpoint from its own
+       environment. Report it to whoever owns the daemon's service
+       configuration.
    - Re-read changed files and verify any critique findings against the actual
      source or screenshots before passing them on (long runs can compact
      context and misdescribe earlier screenshots).
