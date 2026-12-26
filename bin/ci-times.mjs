@@ -10,7 +10,7 @@
 // before it. Up to --runs successful first-attempt runs are sampled evenly from
 // each window, for default-branch pushes and for pull requests separately.
 // A series is `regressed` when its median rose by at least --threshold percent
-// and --min-seconds, and a rank test says the shift is not chance (p < 0.01).
+// and --min-seconds, and a rank test says the shift is not chance (p < 0.05).
 // A rise that fails the rank test is `noisy`; one with too few samples is
 // `insufficient`. Exit 0 means measured, whatever the verdicts; 1 means not.
 //
@@ -27,7 +27,9 @@ const run = promisify(execFile);
 const DAY = 86400_000;
 const MIN_SAMPLES = 8;
 const PARALLEL = 12;
-const P_VALUE = 0.01;
+// Whoever reads a verdict still has to prove its cause, so a missed regression
+// costs more than a false alarm.
+const P_VALUE = 0.05;
 // A step whose name carries this marker runs the full suite. When it is skipped
 // the job short-circuited, so the two kinds of run are separate series.
 const FULL_SUITE = '[full-suite]';

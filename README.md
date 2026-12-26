@@ -214,7 +214,7 @@ health checks.
   before, per workflow, job, step and runner queue, separately for
   default-branch pushes and pull requests. `regressed` means the median rose by
   the threshold percent and minimum seconds and a rank test rejects chance
-  (p < 0.01); it names the sampled commits the shift lies between. `noisy`
+  (p < 0.05); it names the sampled commits the shift lies between. `noisy`
   failed that test and `insufficient` had under eight runs in a window.
   `layoutChanged` marks a workflow whose jobs were added or removed, so its
   total compares different work. Samples are successful first attempts only.
