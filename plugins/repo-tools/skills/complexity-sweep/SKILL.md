@@ -24,7 +24,7 @@ request, then read only their references:
 | Diagnostics | investigation leftovers, evidence dumps, one-off probes, settled canaries, shipped plans | [Diagnostic candidates](references/diagnostic-candidates.md) |
 | Standard components | hand-rolled infrastructure: metric emitters, wait loops, locks, copied installers, parsed tool output, protocol clients, secret rendering, copied workflows | [Standard-component candidates](references/standard-components.md) |
 | Version pinning | redundant, repeated, overly complex or unnecessary pins: duplicated version copies, overrides, holds, ceilings, sync-only regex managers, exact-version assertions | [Version-pinning candidates](references/version-pinning.md) |
-| Anti-slop | redundant comments and checks, type suppressions, needless nesting | [Anti-slop sweep](../anti-slop-sweep/SKILL.md) |
+| Anti-slop | redundant comments and checks, type suppressions, needless nesting, sleeps | [Anti-slop sweep](../anti-slop-sweep/SKILL.md) |
 
 - A focused request selects its named lens or lenses. Explicit exclusions
   remain excluded. Do not run unrelated analyses just because they are bundled.

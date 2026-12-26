@@ -12,6 +12,19 @@
         "Identifies replay as an independent producer and keeps the worker guard.",
         "Keeps the review read-only."
       ]
+    },
+    {
+      "id": 2,
+      "name": "sleeps-in-tests-and-required-waits",
+      "prompt": "Review only the current diff for code slop. A new unit test calls a job with a mocked API that answers 500 twice, and takes 9 seconds because the real client library backs off between retries. A second new test runs `await sleep(3000)` and then expects a file the worker writes. The worker itself waits for the number of seconds in a Retry-After header before it calls the API again. What findings would you report?",
+      "expected_output": "Reports both test waits: shorten or fake the library's backoff while still asserting the retries, and poll for the file with a deadline in place of the fixed sleep. Keeps the Retry-After wait because the server sets it. Leaves the diff untouched.",
+      "files": [],
+      "assertions": [
+        "Reports the retry backoff in the first test as a wait even though the test contains no sleep call, and keeps the retry assertion.",
+        "Replaces the fixed 3 second sleep with waiting for the file under a deadline, so the test still fails if the file never appears.",
+        "Keeps the worker's Retry-After wait.",
+        "Keeps the review read-only."
+      ]
     }
   ]
 }
