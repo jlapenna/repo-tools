@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.10.0](https://github.com/jlapenna/repo-tools/compare/v5.9.2...v5.10.0) (2026-12-26)
+
+
+### Features
+
+* **anti-slop-sweep:** look for sleeps and real backoff waits ([#456](https://github.com/jlapenna/repo-tools/issues/456)) ([ec36643](https://github.com/jlapenna/repo-tools/commit/ec36643ee0aa4907e8b15c621599e6d36f40f1cc))
+
 ## [5.9.2](https://github.com/jlapenna/repo-tools/compare/v5.9.1...v5.9.2) (2026-12-25)
 
 
