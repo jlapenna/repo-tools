@@ -103,14 +103,29 @@ test('full-suite and short-circuit runs are separate series', () => {
     },
     options,
   );
-  assert.equal(rows.some((row) => row.verdict === 'regressed'), false);
+  // Only the total over every run moves with the mix.
+  assert.deepEqual(rows.filter((row) => row.verdict === 'regressed').map((row) => [row.kind, row.job]), [['workflow', '']]);
   assert.deepEqual(rows.filter((row) => row.kind === 'job').map((row) => row.job).sort(), ['e2e (full suite)', 'e2e (short-circuit)']);
+});
+
+test('the total over every run still compares after the full-suite marker is removed', () => {
+  const run = (i, name, took) => ({ at: at(i), sha: `s${i}`, jobs: [job('test', { took, steps: [step(name, took)] })] });
+  const rows = analyze(
+    {
+      before: Array.from({ length: 10 }, (_, i) => run(i, 'Run [full-suite]', 400)),
+      after: Array.from({ length: 10 }, (_, i) => run(i + 10, 'Run', 800)),
+    },
+    options,
+  );
+  assert.deepEqual(rows.filter((row) => row.kind === 'workflow').map((row) => [row.job, row.verdict]), [['', 'regressed'], ['(full suite)', 'gone']]);
 });
 
 test('rejects incomplete or nonsensical arguments', () => {
   assert.throws(() => parseOptions(['--workflow', 'ci.yml']), /--repo/);
   assert.throws(() => parseOptions(['--repo', 'a/b']), /--workflow/);
   assert.throws(() => parseOptions(['--repo', 'a/b', '--workflow', 'ci.yml', '--days', '0']), /--days/);
+  assert.throws(() => parseOptions(['--repo', 'a/b', '--workflow', 'ci.yml', '--gap-days=-1']), /--gap-days/);
+  assert.equal(parseOptions(['--repo', 'a/b', '--workflow', 'ci.yml']).gapDays, 0);
   assert.equal(parseOptions(['--repo', 'a/b', '--workflow', 'ci.yml']).threshold, 10);
 });
 
@@ -157,6 +172,11 @@ if (jobs) {
     assert.deepEqual([row.verdict, row.baselineMedian, row.currentMedian], ['regressed', 100, 200]);
     assert.equal(push.layoutChanged, false);
     assert.match(execFileSync(process.execPath, args, { env, encoding: 'utf8' }), /\| regressed \| job \| build \| 100s \| 200s \| \+100s \(100%\) \|/);
+    // A gap moves only the baseline; the runs between the windows are unread.
+    const gapped = JSON.parse(execFileSync(process.execPath, [...args, '--gap-days', '84', '--json'], { env, encoding: 'utf8' }));
+    assert.equal(Date.parse(gapped.current.from) - Date.parse(gapped.baseline.to), 84 * 86400000);
+    assert.equal(Date.parse(gapped.baseline.to) - Date.parse(gapped.baseline.from), 28 * 86400000);
+    assert.deepEqual([gapped.groups[0].currentRuns.found, gapped.groups[0].baselineRuns.found], [14, 56]);
     const failed = spawnSync(process.execPath, args, { env: { ...env, GH_FAIL: '1' }, encoding: 'utf8' });
     assert.equal(failed.status, 1);
     assert.match(failed.stderr, /HTTP 401/);

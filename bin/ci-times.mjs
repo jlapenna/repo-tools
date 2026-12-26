@@ -3,19 +3,21 @@
 // name what got slower.
 //
 // Usage: repo-ci-times --repo <owner/name> --workflow <file.yml> [--workflow ...]
-//   [--days 7] [--baseline-days 28] [--threshold 10] [--min-seconds 10]
-//   [--runs 40] [--json]
+//   [--days 7] [--baseline-days 28] [--gap-days 0] [--threshold 10]
+//   [--min-seconds 10] [--runs 40] [--json]
 //
 // The current window is the last --days; the baseline is the --baseline-days
-// before it. Up to --runs successful first-attempt runs are sampled evenly from
+// before it. --gap-days moves the baseline that much further back, so a rise
+// too slow to stand out against last month still shows. Up to --runs successful first-attempt runs are sampled evenly from
 // each window, for default-branch pushes and for pull requests separately.
 // A series is `regressed` when its median rose by at least --threshold percent
 // and --min-seconds, and a rank test says the shift is not chance (p < 0.05).
 // A rise that fails the rank test is `noisy`; one with too few samples is
 // `insufficient`. Exit 0 means measured, whatever the verdicts; 1 means not.
 //
-// Workflow totals mix whatever jobs ran, so a group whose jobs appeared or
-// disappeared sets `layoutChanged`: check its total against the jobs by hand.
+// The unnamed workflow total covers every run whatever jobs it had, so a group whose jobs appeared or
+// disappeared sets `layoutChanged`: check its total against the jobs by hand. A
+// different share of full-suite runs moves it too.
 //
 // Reads GitHub through `gh api` with the caller's credentials; writes nothing.
 import { execFile } from 'node:child_process';
@@ -120,7 +122,10 @@ export function runSeries(jobs) {
   }
   const from = done.map((job) => job.created_at).sort()[0];
   const to = done.map((job) => job.completed_at).sort().at(-1);
-  add('workflow', kinds.size === 1 ? [...kinds][0].trim() : '', '', seconds(from, to));
+  // The unnamed total covers every run, so it survives a marker being added or
+  // removed; the named one compares like with like while the marker lasts.
+  add('workflow', '', '', seconds(from, to));
+  if (kinds.size === 1) add('workflow', [...kinds][0].trim(), '', seconds(from, to));
   return [...series.values()];
 }
 
@@ -233,17 +238,18 @@ async function windowRuns({ repo, workflow, event, branch, from, to, count }) {
 }
 
 export async function measure(options) {
-  const { repo, workflows, days, baselineDays, runs: count } = options;
+  const { repo, workflows, days, baselineDays, gapDays, runs: count } = options;
   const { default_branch: branch } = await gh(`repos/${repo}`);
   const now = Math.floor(Date.now() / 1000) * 1000;
   const split = now - days * DAY;
-  const start = split - baselineDays * DAY;
+  const end = split - gapDays * DAY;
+  const start = end - baselineDays * DAY;
   const groups = await Promise.all(
     workflows.flatMap((workflow) =>
       ['push', 'pull_request'].map(async (event) => {
         const scope = { repo, workflow, event, branch, count };
         const [before, after] = await Promise.all([
-          windowRuns({ ...scope, from: start, to: split }),
+          windowRuns({ ...scope, from: start, to: end }),
           windowRuns({ ...scope, from: split, to: now }),
         ]);
         const series = analyze({ before: before.runs, after: after.runs }, options);
@@ -262,7 +268,7 @@ export async function measure(options) {
   const iso = (ms) => new Date(ms).toISOString();
   return {
     repository: repo,
-    baseline: { from: iso(start), to: iso(split) },
+    baseline: { from: iso(start), to: iso(end) },
     current: { from: iso(split), to: iso(now) },
     thresholdPercent: options.threshold,
     minSeconds: options.minSeconds,
@@ -278,7 +284,7 @@ export function markdown(result) {
   const lines = [
     `# CI times: ${result.repository}`,
     '',
-    `Current ${result.current.from.slice(0, 10)} to ${result.current.to.slice(0, 10)}, baseline from ${result.baseline.from.slice(0, 10)}. ` +
+    `Current ${result.current.from.slice(0, 10)} to ${result.current.to.slice(0, 10)}, baseline ${result.baseline.from.slice(0, 10)} to ${result.baseline.to.slice(0, 10)}. ` +
       `A regression is a median at least ${result.thresholdPercent}% and ${result.minSeconds}s slower with p < ${P_VALUE}.`,
   ];
   for (const group of result.groups) {
@@ -310,6 +316,7 @@ export function parseOptions(args) {
       workflow: { type: 'string', multiple: true },
       days: { type: 'string', default: '7' },
       'baseline-days': { type: 'string', default: '28' },
+      'gap-days': { type: 'string', default: '0' },
       threshold: { type: 'string', default: '10' },
       'min-seconds': { type: 'string', default: '10' },
       runs: { type: 'string', default: '40' },
@@ -323,11 +330,14 @@ export function parseOptions(args) {
     if (!(value > 0) || !Number.isFinite(value)) throw new Error(`--${name} must be a positive number`);
     return value;
   };
+  const gapDays = Number(values['gap-days']);
+  if (!values['gap-days'].trim() || !(gapDays >= 0) || !Number.isFinite(gapDays)) throw new Error('--gap-days must be zero or a positive number');
   return {
     repo: values.repo,
     workflows: values.workflow,
     days: positive('days'),
     baselineDays: positive('baseline-days'),
+    gapDays,
     threshold: positive('threshold'),
     minSeconds: positive('min-seconds'),
     runs: Math.ceil(positive('runs')),

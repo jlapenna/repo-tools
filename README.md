@@ -209,15 +209,19 @@ health checks.
   tracked file, so `--list` (or `git grep schedule-justification`) is the
   complete inventory. Also the `repo-check-schedules` pre-commit hook.
 - `repo-ci-times --repo OWNER/NAME --workflow FILE.yml [--workflow ...]
-  [--days 7] [--baseline-days 28] [--threshold 10] [--min-seconds 10]
-  [--runs 40] [--json]` — compare recent GitHub Actions times with the weeks
+  [--days 7] [--baseline-days 28] [--gap-days 0] [--threshold 10]
+  [--min-seconds 10] [--runs 40] [--json]` — compare recent GitHub Actions times with the weeks
   before, per workflow, job, step and runner queue, separately for
   default-branch pushes and pull requests. `regressed` means the median rose by
   the threshold percent and minimum seconds and a rank test rejects chance
   (p < 0.05); it names the sampled commits the shift lies between. `noisy`
   failed that test and `insufficient` had under eight runs in a window.
+  `--gap-days 84` compares with a month about a quarter ago, which catches a
+  creep too slow to reach the threshold against last month. Its shift range
+  then spans the gap; rerun with smaller gaps to narrow it.
   `layoutChanged` marks a workflow whose jobs were added or removed, so its
-  total compares different work. Samples are successful first attempts only,
+  total compares different work. The unnamed workflow total covers every run,
+  so it also moves with the share of full-suite runs; named totals do not. Samples are successful first attempts only,
   one per run: jobs that share a name count as their slowest. `incomplete` marks
   a day with more runs than GitHub lists. Two workflows at the defaults cost about 460 REST requests. Read-only through
   `gh api`; verdicts never change the exit status, and a failed measurement
