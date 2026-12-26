@@ -1,0 +1,15 @@
+version: 1
+uses: hindsight-dream
+triggers:
+  manual: true
+  schedule:
+    cron: '10 2 * * *'
+    timezone: America/Los_Angeles
+with:
+  claims: >-
+    commands and their options, plugin skills, Git hooks, ESLint rules and the
+    Renovate preset
+  instructions: >-
+    This repository is public: keep private repository names, hosts and
+    addresses out of commits and PRs. Every other repository uses these
+    commands and skills, so a change must work for all of them.
