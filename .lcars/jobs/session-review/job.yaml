@@ -1,0 +1,12 @@
+version: 1
+uses: session-review
+triggers:
+  manual: true
+  schedule:
+    cron: '0 3 * * 2'
+    timezone: America/Los_Angeles
+with:
+  instructions: >-
+    This repository is public: keep private repository names, hosts and
+    addresses out of commits and PRs. Every other repository uses these
+    commands and skills, so a change must work for all of them.
