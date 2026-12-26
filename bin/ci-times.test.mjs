@@ -165,3 +165,34 @@ if (jobs) {
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('refuses to publish timings when a run is missing jobs', () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'ci-times-'));
+  try {
+    writeFileSync(
+      path.join(dir, 'gh'),
+      `#!${process.execPath}
+const url = new URL(process.argv[3], 'https://example.test');
+const out = (value) => console.log(JSON.stringify(value));
+if (url.pathname.endsWith('/jobs')) {
+  // The first page promises two jobs, but the next page is empty.
+  const first = (url.searchParams.get('page') ?? '1') === '1';
+  out({ total_count: 2, jobs: first ? [${JSON.stringify(job('build'))}] : [] });
+} else if (url.pathname.endsWith('/runs')) {
+  const runs = url.searchParams.get('event') === 'push' ? [{ id: 42, run_attempt: 1, created_at: '${at(0)}', head_sha: 'abc' }] : [];
+  out({ total_count: runs.length, workflow_runs: runs });
+} else out({ default_branch: 'main' });
+`,
+      { mode: 0o755 },
+    );
+    const result = spawnSync(process.execPath, [script, '--repo', 'a/b', '--workflow', 'ci.yml', '--days', '1', '--baseline-days', '1', '--json'], {
+      env: { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /did not list every job of run 42/);
+    assert.equal(result.stdout, '');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
