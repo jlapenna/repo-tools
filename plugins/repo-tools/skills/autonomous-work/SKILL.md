@@ -51,7 +51,19 @@ When a pin looks necessary, fix the code or the missing check instead, or
 record the pin as an approval blocker and continue independent work.
 Do not ask again about an operation the user already authorized.
 
-Keep autonomous execution active for this task while the user is unavailable.
+An approval given during the task ("I'm approving everything you need to get
+this live", "go, all approved") covers every remaining step of that task that
+was the user's to approve, including anything you were holding for their go.
+Act on it now. It does not cover a different task, a hold another owner placed,
+or a technical condition such as a failing check, an unfinished migration or a
+safety window: say which of those remain and when each clears.
+
+Do not invent a gate. Work waits for the user only when the user, a repository
+rule or an enforced approval reserves it. When delivery is part of the task, a
+finished change goes out ready with auto-merge armed, not as a draft "held for your release"; a real dependency on
+other work is named with the event that ends it, and you release the change
+yourself when that event arrives.
+
 Treat incoming corrections and status requests as steering; continue unless
 they ask to stop or change the objective. On resumption or compaction, recover scope, decisions,
 completed work, and pending actions before proceeding.
@@ -133,35 +145,47 @@ blocked.
 
 ## 4. Wait only on a live watcher
 
-Use the harness's wait or background facility for asynchronous work. Keep a
-handle to the actual task, process, or run and bound the wait by a timeout
-appropriate to the task. A timeout means still pending, not success. If using a shell watcher,
-check the actual target; a `pgrep -f` pattern embedded in the watcher's own
-command can match itself indefinitely.
+End a turn "waiting on X" only when a live watcher you armed will wake this
+session; otherwise check X now or keep working. Before you wait:
 
-An LCARS event subscription is a live watcher. When
-`lcars watch <key>` succeeds (for example
-`github:pr:<owner>/<repo>#<n> --until merged`, or `repo-watch-prs` printing
-`VERDICT SUBSCRIBED`), LCARS types a notice into this session when it is
-idle, so ending the turn is the wait; keep no process running for it. A
-subscription that failed, or one for a repository LCARS does not watch, wakes
-nothing: fall back to a background watcher and say so.
+1. **Finish everything that does not depend on X.** A pending review or deploy
+   blocks only the steps after it.
+2. **Check that X is actually moving.** Read whether the run started, the
+   review was claimed or the queue is draining, and compare it with how long X
+   usually takes. A queue nobody serves is a fault to diagnose now, not a wait.
+3. **Arm the watcher on the real target and confirm it registered.** Use an
+   LCARS subscription (`lcars watch <key>`, for example
+   `github:pr:<owner>/<repo>#<n> --until merged`, or `repo-watch-prs` printing
+   `VERDICT SUBSCRIBED`) or the harness's background facility with a timeout. A
+   failed subscription, or one for a repository LCARS does not watch, wakes
+   nothing: use a background watcher and say so. A `pgrep -f` watcher can match
+   its own command and never end.
+4. **Decide when X is overdue.** A subscription reports events, never silence,
+   so a stalled X looks the same as a slow one. If the harness offers a
+   scheduled wakeup, set one for that time. In Claude Code do not pair a
+   subscription with a background sleep: the running task keeps the session
+   busy and can hold the notice back.
 
-End a turn "waiting on X" only when a live watcher you armed will wake it;
-otherwise check X now or keep working. Stop your own watchers before reporting
-done, and name any you deliberately leave running by PID, task ID or
-subscription ID (`lcars unwatch <id>` stops one).
+Say it in one line: what you wait for, the watcher that wakes this session,
+what you do then, and when it is overdue. "Subscription `327b4ea0` on #42 wakes
+this session; then I verify the deploy. Overdue after 14:30 UTC."
 
-Another session watching an item establishes ownership of that item, not a
-wakeup for this session or a blocker for the rest of your task. Preserve its
-operation, finish independent work, and verify how your own session will resume
-before describing a wait as active.
+When something wakes you, or the user says "keep going" or "well?" during a
+wait, read X's live state and repeat steps 1 and 2 before answering. Repeating
+the last status is the failure they are pointing at. At the overdue time find
+the cause; do not extend the wait. A timeout means still pending, not success.
+A notice that changes nothing gets at most one line, not another full report.
+
+Another session watching an item owns that item; it does not wake you or block
+the rest of your task. Stop your own watchers before reporting done, and name
+any you leave running by PID, task ID or subscription ID (`lcars unwatch <id>`
+stops one).
 
 Before handing back a next step or asking approval for routine follow-through,
 check its live state: PR and issue comments, workflow or deploy runs, or the
-resource's own status output. Another session may already have done it. If it
-is done, say so with the evidence. If it is pending and within the request, do
-it through the repository's procedure, including any required dry run.
+resource's own status output. If another session has done it, say so with the
+evidence. If it is pending and within the request, do it through the
+repository's procedure, including any required dry run.
 
 ## 5. Before handing anything back
 
@@ -195,21 +219,19 @@ why choosing a reversible default would not suffice. Read the
 [boundary examples](references/boundary-examples.md) when the distinction is
 unclear.
 
-When the response style asks for a closing next action, under autonomy that
-action is yours: the next thing you will do, or the event you are waiting on.
-A chore for the user belongs there only when it meets the blocker criteria
-above.
+Do not end a turn by announcing a step you could take now. If your closing line
+says "next, I will …" and that step needs no pending event, no blocker from
+section 6 and no new authorization, take it. A closing next action names either
+the event a live watcher will deliver or an item that is the user's under the
+tests above.
 
-Do not end a turn by announcing a step you could take now. Before ending, read
-your closing line: if it says "next, I will …" and that step needs no
-pending event, no blocker from section 6 and no new authorization, take the
-step instead of reporting it. The turn may end on a next step only when that
-step waits for an event a live watcher will deliver (section 4) or belongs to
-someone else under the tests above; name the watcher or the owner.
+When an item is the user's, ask once, with your recommendation and the facts
+needed to answer, through the harness's question tool when the user is present.
+Otherwise write "Blocked:" with the operation, its owner and the unblock
+condition. Never leave it as a trailing question under a progress report.
 
-Send concise, nonblocking updates with what now works, consequential
-assumptions, and what remains. A status question is not a reason to abandon
-the active task. Do not ask whether to continue.
+Keep updates short and nonblocking: what now works, consequential assumptions,
+what remains. Do not ask whether to continue.
 
 ## 6. Isolate required decisions and approvals
 
@@ -239,40 +261,32 @@ success for an unfinished goal.
 ### Goals and resumption
 
 When the harness provides an explicit goal, inspect its actual state on
-resumption and before a terminal handoff. A skill instruction to keep working
-does not make a blocked or paused goal active. Treat "keep going" as a request
-to resume work and reassess prior blockers against current evidence, not as a
-request to repeat the previous handoff. Continue executable work in the
-current turn even if automatic continuation is inactive, subject to the
-harness's current limits.
+resumption and before a terminal handoff; a skill cannot make a paused or
+blocked goal active. Treat "keep going" as a request to resume work and recheck
+prior blockers against current evidence, and continue executable work in the
+current turn even if automatic continuation is inactive.
 
-Use supported goal controls within your authority. If resumption requires a
-user-controlled action, state the exact supported action once and explain
-that automatic continuation remains inactive. Discover that control through
-the client's help or authoritative documentation; if unavailable, report that
-limit rather than inventing a command. Do not silently leave continuation
-inactive, edit internal goal storage, or claim to have resumed it. Honor
-explicit pauses, stops, budgets, and approval gates. Follow the harness's
-conditions for marking a goal blocked, including any consecutive-turn
-threshold and fresh audit after user resumption. Repeating a summary is not
-new blocker evidence. Mark the goal complete only when its actual objective
-is achieved.
+Use supported goal controls within your authority. If only the user can resume
+it, find the exact action in the client's help or official documentation, state
+it once and say that automatic continuation stays inactive; if you cannot find
+it, say so rather than inventing a command. Never edit internal goal storage or
+claim to have resumed it. Honor explicit pauses, stops, budgets and approval
+gates, and the harness's own conditions for marking a goal blocked. Mark it
+complete only when its actual objective is achieved.
 
 ## 7. Report the actual result
 
 Before ending the turn, compare the requested outcome with the current plan
 and evidence. If a safe, authorized action remains executable, do it now. A
-status answer, explanation, plan, cleanup receipt, or promise to resume is not
-a stopping condition; send a nonblocking update and continue the work.
+status answer, plan, cleanup receipt or promise to resume is not a stopping
+condition.
 
 A terminal handoff is justified when the full outcome is verified, the user
 explicitly stops or replaces the task, or every remaining action has a current
-blocker established in section 6. A verified wait may yield only through a
-supported harness mechanism that will resume this task; a final response alone
-does not arm continuation. Keep an existing goal active while work or a verified
-wait remains, subject to the harness's actual goal controls and stop conditions.
-Do not add a scheduler, retry a forbidden operation, or bypass an approval to
-manufacture continuation.
+blocker established in section 6. A wait under section 4 is a pause, not a
+handoff: keep an existing goal active through it. Apart from the overdue wakeup
+in section 4, do not add a scheduler, and never retry a forbidden operation or
+bypass an approval to manufacture continuation.
 
 For examples of premature returns and valid stopping conditions, read
 [continuation cases](references/continuation-cases.md) when deciding whether
@@ -284,7 +298,8 @@ with its unblock condition. Distinguish implemented, verified, published, and
 deployed results. Checks of skill formatting and links do not prove that an
 agent's future behavior improved.
 
-For any unfinished work, distinguish active work with a concrete next step
-from blocked work with a specific missing authority, capability, or fact.
-Do not turn routine choices into a user to-do list. If nothing remains, report
-completion without inventing a next action or empty status categories.
+Do not turn routine choices into a user to-do list. Fix a defect you found inside
+the task's scope before you report. If the work revealed worthwhile follow-ups outside the
+scope, end with at most three, ranked, each with its evidence and your
+recommendation, so the user can approve them in one word. If nothing remains,
+report completion without inventing a next action or empty status categories.
