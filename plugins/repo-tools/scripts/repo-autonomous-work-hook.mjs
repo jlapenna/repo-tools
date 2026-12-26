@@ -122,7 +122,7 @@ const DEAD_WATCHER_RE = new RegExp(
     String.raw`\b(?:no|none|nothing|neither|without)\b(?:\s+(?!(?:and|but|while|until|because)\b)[\w-]+){0,3}\s+(?:subscriptions?|watch(?:es|ers?)?|monitors?|listeners?|wakes?|wake)\b`,
     String.raw`\b(?:subscri(?:bed|ptions?|be|bing)|watch(?:es|ers?)?|monitors?|listeners?)(?:\s+(?!(?:is|are|live|active|armed|running|and|but|while|until|because)\b)\S*[^\s,;:]){0,3}?\s+(?:(?:is|are|was|were)\s+(?:not|no\s+longer)|(?:isn|aren|wasn)['’]t|failed|refused|unavailable|expired|(?:has|have)\s+ended)\b`,
     String.raw`\b(?:(?:another|other|different)\s+(?:session|agent|worker)(?:s|['’]s|s['’])?|(?:worker|agent|reviewer|coordinator|parent|peer|sibling)s?['’]s?)\s+(?:(?!(?:and|but|while|my|I)\b)\w+\s+){0,3}(?:subscri|watch|monitor|listener)`,
-    String.raw`\b(?:subscriptions?|watch(?:es|ers?)?|monitors?|listeners?)\b[^\n]{0,60}?\b(?:belongs?\s+to|owned\s+by|wakes?|in|for)\s+(?:another|the\s+other|a\s+different)\s+(?:session|agent|worker)\b`,
+    String.raw`\b(?:subscriptions?|watch(?:es|ers?)?|monitors?|listeners?)(?:\s+(?!(?:while|and|but|until|because|so)\b)\S*[^\s,;:]){0,3}?\s+(?:belongs?\s+to|owned\s+by|wakes?|in|for)\s+(?:another|the\s+other|a\s+different)\s+(?:session|agent|worker)\b`,
   ].join('|'),
   'i',
 );
