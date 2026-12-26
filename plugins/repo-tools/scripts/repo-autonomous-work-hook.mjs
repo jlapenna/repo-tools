@@ -93,13 +93,36 @@ const LIVE_WATCHER_RE = new RegExp(
   [
     String.raw`\b(?:live\s+watcher|background\s+(?:watcher|task|job|monitor|command|process|shell)|armed\s+watcher|repo-watch-(?:prs|runs))\b`,
     String.raw`\bwatcher\b[^\n]{0,80}\b(?:running|active|armed|wake|wakes|monitoring)\b`,
-    String.raw`\bwill\s+wake\s+(?:me|this\s+(?:session|turn))\b`,
+    String.raw`\b(?:will\s+wake|wakes?)\s+(?:me|this\s+(?:session|turn))\b`,
+    // "Subscription `327b4ea0…` is live", "the two watches are still armed".
+    String.raw`\b(?:subscriptions?|watch(?:es|ers?)?|monitors?|listeners?)\b[^\n]{0,120}?\b(?:is|are|stays?|remains?)\s+(?:both\s+|still\s+)*(?:live|active|armed|running)\b`,
+    String.raw`\bwaiting\s+(?:on|for)\s+[^\n]{0,40}\bsubscriptions?\b(?!\s+to\b)`,
     String.raw`\bwatching\s+[^\n]{0,80}\b(?:pid|task[_\s-]?id|task-\d+|run[_\s-]?id)\b`,
-    String.raw`\bwaiting\s+(?:on|for)\s+[^\n]{0,80}\b(?:watcher|task[_\s-]?\d+|task_id|background\s+(?:task|job|command)|subagent|ci|checks?|auto-merge)\b`,
+    String.raw`\bwaiting\s+(?:on|for)\s+[^\n]{0,80}\b(?:watchers?|task[_\s-]?\d+|task_id|background\s+(?:task|job|command)|subagent|ci|checks?|auto-merge)\b`,
     // An LCARS event subscription types a notice into the idle session, so it
     // wakes the session like a background watcher does.
     String.raw`\bVERDICT\s+SUBSCRIBED\b`,
     String.raw`\bsubscribed\b[^\n]{0,80}\b(?:github|lcars|outline):[a-z]+:`,
+    String.raw`\bI(?:['’]ve|\s+have)\s+(?:now\s+|also\s+)?subscribed\s+to\s+[^\n]{0,60}#\d+`,
+    String.raw`\bI(?:['’]m|\s+am|\s+remain)\s+(?:still\s+|now\s+|also\s+)?subscribed\b`,
+    String.raw`\bsubscriptions?\b[^\n]{0,80}\bnotif(?:y|ies)\s+(?:me|this\s+session)\b`,
+    // An identified handle: "Monitor `btvuglsvs` watches ...".
+    '\\b(?:monitor|watcher|subscription)\\s+`[^`\\n]+`\\s+(?:(?:still|now|keeps)\\s+)?(?:watch(?:es|ing)|covers|live)\\b',
+  ].join('|'),
+  'i',
+);
+
+// A watcher that was refused, ended or never created wakes nothing. The
+// negation has to be about the watcher itself: "the PR is not merged" beside a
+// live subscription is an ordinary wait. Another session's watcher does not
+// wake this one.
+const DEAD_WATCHER_RE = new RegExp(
+  [
+    String.raw`\b(?:not|never|no\s+longer|\w+n['’]t|cannot|failed\s+to|unable\s+to)\s+(?:\w+\s+){0,2}(?:subscrib|watch|wake)`,
+    String.raw`\b(?:no|none|nothing|neither|without)\b(?:\s+(?!(?:and|but|while|until|because)\b)[\w-]+){0,3}\s+(?:subscriptions?|watch(?:es|ers?)?|monitors?|listeners?|wakes?|wake)\b`,
+    String.raw`\b(?:subscri(?:bed|ptions?|be|bing)|watch(?:es|ers?)?|monitors?|listeners?)(?:\s+(?!(?:is|are|live|active|armed|running|and|but|while|until|because)\b)\S*[^\s,;:]){0,3}?\s+(?:(?:is|are|was|were)\s+(?:not|no\s+longer)|(?:isn|aren|wasn)['’]t|failed|refused|unavailable|expired|(?:has|have)\s+ended)\b`,
+    String.raw`\b(?:(?:another|other|different)\s+(?:session|agent|worker)(?:s|['’]s|s['’])?|(?:worker|agent|reviewer|coordinator|parent|peer|sibling)s?['’]s?)\s+(?:(?!(?:and|but|while|my|I)\b)\w+\s+){0,3}(?:subscri|watch|monitor|listener)`,
+    String.raw`\b(?:subscriptions?|watch(?:es|ers?)?|monitors?|listeners?)(?:\s+(?!(?:while|and|but|until|because|so)\b)\S*[^\s,;:]){0,3}?(?:\s+(?:in|for)|,?\s+(?:(?:and|but|though|although)\s+(?:it\s+)?)?(?:is\s+)?(?:belongs?\s+to|owned\s+by|wakes?(?:\s+only)?|only\s+wakes))\s+(?:another|the\s+other|a\s+different)\s+(?:session|agent|worker)\b`,
   ].join('|'),
   'i',
 );
@@ -632,11 +655,15 @@ export function classifyAssistantStop(assistantText) {
 
   const closing = tailWindow(prose);
   const hasConcreteBlocker = CONCRETE_BLOCKER_RE.test(prose);
-  // Only affirmative registration claims count as a wakeup. A failed or
-  // not-yet-created subscription is work still to do.
-  const watcherProse = prose.split('\n').filter((line) =>
-    !(/\bsubscrib/i.test(line) && /\b(?:not|never|failed|refused|unavailable)\b/i.test(line))
-  ).join('\n');
+  // Only affirmative claims count as a wakeup, judged one sentence at a time so
+  // that unrelated news on the same line cannot hide a live watcher.
+  const watcherProse = prose
+    .split('\n')
+    .map((line) => line
+      .split(/(?<=[.!?])\s+/)
+      .filter((sentence) => !DEAD_WATCHER_RE.test(sentence))
+      .join(' '))
+    .join('\n');
   const hasLiveWatcher = LIVE_WATCHER_RE.test(watcherProse);
   const nonEmptyLines = prose.split('\n').map((line) => line.trim()).filter(Boolean);
   const lastLine = nonEmptyLines.at(-1) ?? '';
@@ -718,7 +745,8 @@ export function buildContinuationMessage(reason, continuationNumber) {
       (reason === 'skill-load-acknowledged'
         ? 'Loading the skill was the instruction to act, not to confirm the load: resume the conversation\'s task now, and if it ended in findings or recommendations, carry them out through the repository\'s delivery workflow. '
         : '') +
-      'Stop only when the requested outcome is verified complete, a live watcher will wake this session, or every remaining action has an exact blocker and unblock condition.',
+      'Stop only when the requested outcome is verified complete, a live watcher will wake this session, or every remaining action has an exact blocker and unblock condition. ' +
+      'If one of those already holds, do not redo work: name the watcher that wakes this session, or write "Blocked:" with the operation, its owner and the unblock condition.',
   ].join('\n');
 }
 

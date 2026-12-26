@@ -1112,6 +1112,107 @@ test('multi-step tool turns, plural step ranges, and live watchers do not trigge
   });
 });
 
+test('a named live subscription or watcher is a wait in the phrasings agents use', () => {
+  const step = 'Step 3 of 5 done: the PR is open.\n';
+  for (const text of [
+    'The reviewer has not yet reviewed this head. Subscription `327b4ea0bf72384ec097e0d8816d3613` is live, so I continue when it lands.',
+    'LCARS subscription `3239083f…` on the PR wakes this session for review, checks and merge.',
+    'Step 4 is waiting on those two LCARS subscriptions.',
+    'I\'m subscribed to the deploy run and will confirm when it finishes.',
+    'I\'m subscribed to #4378 and will continue when CI reports.',
+    'The LCARS subscription will notify this session when checks finish.',
+    'I\'m waiting on three watchers: the prune task, the drain task and the PR.',
+    'Monitor `btvuglsvs` watches all sessions until 21:05 UTC.',
+    'I\'ve subscribed to #4132 until it merges.',
+    'The watcher is active, CI is not green.',
+    'The watcher is active but CI failed on an unrelated job.',
+    'There are no findings and subscription `327b4ea0` is live.',
+    'My watcher is active and wakes this session while I wait for another agent to finish.',
+    'The subscription is live and the PR belongs to another session.',
+    'The watcher is active, but the deploy belongs to another session.',
+    'My subscription is live and wakes this session; another session owns the merge.',
+    'The subscription is live while another agent finishes its work.',
+    'The monitor is running, so I wait for another session to push.',
+    'No review yet, but the subscription is live.',
+    'No checks have failed and the watcher is armed.',
+    'There is no review yet. Subscription `327b` is live.',
+    'Another session is done; my subscription is live.',
+    'Nothing else is ready, and the monitor is still running.',
+    'I am subscribed to #42; no other session is involved.',
+    'Subscription `327b` on #42 wakes this session.',
+    'The subscription is live and nothing has failed.',
+    'The other session finished and my watcher is still active.',
+    'CI is not done; the watch is live.',
+    'I’m subscribed to #42 and will act on the review.',
+    'The two watches are still armed.',
+  ]) {
+    assert.equal(classifyAssistantStop(step + text).reason, 'waiting-on-live-watcher', text);
+  }
+  // Nothing here will wake the session, so the unfinished step is still a stall.
+  for (const text of [
+    'Nothing wakes this session.',
+    'No watcher is active.',
+    'The subscription is no longer live.',
+    'Subscription `327b4ea0` has ended.',
+    'The subscription to #42 failed.',
+    'I am not subscribed to #42.',
+    'I am no longer subscribed to #42.',
+    'Another session is subscribed to #42.',
+    'Another session is subscribed to github:pr:owner/repo#42.',
+    'Waiting for the subscription to register.',
+    'The subscription is live but belongs to another session.',
+    'The subscription is live, but it belongs to another session.',
+    'The watcher is active and is owned by another session.',
+    'The monitor is running but only wakes another session.',
+    'The watcher is still active, though it wakes another agent.',
+    'No active subscription is running.',
+    'No live watcher is armed.',
+    'No watcher is currently running.',
+    'There is no active LCARS subscription.',
+    'None of the watchers are active.',
+    'None of my subscriptions are live.',
+    'Neither watcher is running.',
+    'Without a live subscription, nothing continues this.',
+    'Another session’s subscription is live.',
+    'Another session\'s subscription is live.',
+    'The other session\'s watcher is still active.',
+    'The worker\'s subscription is live.',
+    'The subscription is live in another session.',
+    'The subscription belongs to another session.',
+    'The watcher wakes another session.',
+    'Another agent is watching #42.',
+    'I never subscribed to #42.',
+    'I have not subscribed to #42.',
+    'I am not yet subscribed to the run.',
+    'The subscription is not live.',
+    'The subscription is not active anymore.',
+    'The watcher is not running.',
+    'The watchers are no longer armed.',
+    'The monitor has ended.',
+    'The monitor expired.',
+    'The subscription was refused.',
+    'I could not subscribe to #42.',
+    'The subscription will not wake this session.',
+    'Nothing will wake this session.',
+    'The watch won\'t wake me.',
+    'I need to arm a watcher.',
+    'The subscription was removed.',
+    'The watcher stopped.',
+    'The watcher died.',
+    'The monitor was stopped.',
+    'The watcher isn’t running.',
+    'The watch isn\'t armed.',
+    'Waiting for the review.',
+  ]) {
+    assert.equal(classifyAssistantStop(step + text).reason, 'unfinished-step-progress', text);
+  }
+  // A live watcher does not excuse an optional question.
+  assert.equal(
+    classifyAssistantStop(`${step}Subscription \`327b4ea0\` is live. Should I merge it?`).stalled,
+    true,
+  );
+});
+
 test('run-autonomous-work-hook.sh discovers fnm node off PATH and fails open when node or plugin root is unavailable', async () => {
   await withTempDir((dir) => {
     const launcher = join(root, 'plugins/repo-tools/scripts/run-autonomous-work-hook.sh');
