@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.12.0](https://github.com/jlapenna/repo-tools/compare/v5.11.1...v5.12.0) (2026-12-26)
+
+
+### Features
+
+* **ci-times:** catch slow creep and relabelled workflows ([#462](https://github.com/jlapenna/repo-tools/issues/462)) ([ce7366e](https://github.com/jlapenna/repo-tools/commit/ce7366e21ee68832fe0d2baa5ff40454261d79e4))
+
 ## [5.11.1](https://github.com/jlapenna/repo-tools/compare/v5.11.0...v5.11.1) (2026-12-26)
 
 
