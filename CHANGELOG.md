@@ -1,5 +1,18 @@
 # Changelog
 
+## [5.11.1](https://github.com/jlapenna/repo-tools/compare/v5.11.0...v5.11.1) (2026-12-26)
+
+
+### Bug Fixes
+
+* **autonomous-work:** recognise live waits and act on approvals ([#455](https://github.com/jlapenna/repo-tools/issues/455)) ([8ff7f77](https://github.com/jlapenna/repo-tools/commit/8ff7f771772f2827a623a002ba3f090d71a81569))
+
+
+### Tests
+
+* **ci-times:** reject incomplete job lists before reporting timings ([#460](https://github.com/jlapenna/repo-tools/issues/460)) ([12b0c23](https://github.com/jlapenna/repo-tools/commit/12b0c23ad3361ea3da95adec4e038e55e404dc82))
+* **ci-times:** reject truncated job lists before publishing timings ([12b0c23](https://github.com/jlapenna/repo-tools/commit/12b0c23ad3361ea3da95adec4e038e55e404dc82))
+
 ## [5.11.0](https://github.com/jlapenna/repo-tools/compare/v5.10.0...v5.11.0) (2026-12-26)
 
 
