@@ -1112,6 +1112,40 @@ test('multi-step tool turns, plural step ranges, and live watchers do not trigge
   });
 });
 
+test('a named live subscription or watcher is a wait in the phrasings agents use', () => {
+  const step = 'Step 3 of 5 done: the PR is open.\n';
+  for (const text of [
+    'The reviewer has not yet reviewed this head. Subscription `327b4ea0bf72384ec097e0d8816d3613` is live, so I continue when it lands.',
+    'LCARS subscription `3239083f…` on the PR wakes this session for review, checks and merge.',
+    'Step 4 is waiting on those two LCARS subscriptions.',
+    'I\'m subscribed to the deploy run and will confirm when it finishes.',
+    'I\'m subscribed to #4378 and will continue when CI reports.',
+    'The LCARS subscription will notify this session when checks finish.',
+    'I\'m waiting on three watchers: the prune task, the drain task and the PR.',
+    'Monitor `btvuglsvs` watches all sessions until 21:05 UTC.',
+  ]) {
+    assert.equal(classifyAssistantStop(step + text).reason, 'waiting-on-live-watcher', text);
+  }
+  // Nothing here will wake the session, so the unfinished step is still a stall.
+  for (const text of [
+    'Nothing wakes this session.',
+    'No watcher is active.',
+    'The subscription is no longer live.',
+    'Subscription `327b4ea0` has ended.',
+    'The subscription to #42 failed.',
+    'I am not subscribed to #42.',
+    'The watch isn\'t armed.',
+    'Waiting for the review.',
+  ]) {
+    assert.equal(classifyAssistantStop(step + text).reason, 'unfinished-step-progress', text);
+  }
+  // A live watcher does not excuse an optional question.
+  assert.equal(
+    classifyAssistantStop(`${step}Subscription \`327b4ea0\` is live. Should I merge it?`).stalled,
+    true,
+  );
+});
+
 test('run-autonomous-work-hook.sh discovers fnm node off PATH and fails open when node or plugin root is unavailable', async () => {
   await withTempDir((dir) => {
     const launcher = join(root, 'plugins/repo-tools/scripts/run-autonomous-work-hook.sh');
