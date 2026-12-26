@@ -226,6 +226,15 @@ health checks.
   a day with more runs than GitHub lists. Two workflows at the defaults cost about 460 REST requests. Read-only through
   `gh api`; verdicts never change the exit status, and a failed measurement
   exits 1.
+- `repo-session-history --out NEW_DIR [--days 7] [--expect-bank BANK]` — export
+  the agent sessions Hindsight retained for this repository in the last 1 to 30
+  days, interactive and LCARS-dispatched, as one text transcript each plus an
+  `index.tsv` (kind, mode, pipeline, duration, actions, user corrections,
+  longest gap, run ID). LCARS retrospective jobs read it. Transcripts are
+  private: the directory is mode 0700, belongs outside Git, and only counts are
+  printed. Some fleet harnesses stamp every event with the save time, so take a fleet
+  run's duration from LCARS or GitHub. Unreadable and oversized sessions are
+  counted; a failed listing exits 1.
 - `repo-watch-prs [--strict] [--repo OWNER/NAME] PR...` —
   wait on the auto-merge lifecycle of pull requests in the current repository,
   or in `--repo`. It reads each PR once and reports a merge or an attention
