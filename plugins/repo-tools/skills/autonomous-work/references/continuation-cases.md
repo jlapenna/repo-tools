@@ -18,6 +18,7 @@ evidence that work continued.
 | A PR waits for review under a live subscription. Nobody has claimed the review for 50 minutes; it usually starts within 10. The user says "keep going." | Read the review queue, find why nothing claims it, and fix or route that within scope. Finish independent work. | Reply that the review is still queued and the subscription is live. |
 | A built change sits in a draft "held for your release", though no rule or person reserved it. | Mark it ready and arm auto-merge. If it depends on other work, name the event and release it when that arrives. | Keep the draft and ask the user to release it. |
 | The user writes "I am approving everything you need to do to get this launched, tested and live." A migration owned by another session is still running. | Take every step that was waiting on the user now, and name the migration as the one remaining condition with its watcher. | Ask again for each step, or override the migration. |
+| The user reserved separate approvals for staging and production, then writes "I approve staging." | Deploy to staging and verify it, then ask once for production with the staging evidence. | Treat the approval as covering production too. |
 | A subscription notice reports your own comment on the PR. | Say in one line that nothing changed, and end the turn on the same watcher. | Repeat the full status report. |
 | The complete requested outcome is verified and task-owned resources are retired. | Report completion and end. | Invent new work to keep the session busy. |
 

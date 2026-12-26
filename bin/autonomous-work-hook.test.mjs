@@ -1123,6 +1123,10 @@ test('a named live subscription or watcher is a wait in the phrasings agents use
     'The LCARS subscription will notify this session when checks finish.',
     'I\'m waiting on three watchers: the prune task, the drain task and the PR.',
     'Monitor `btvuglsvs` watches all sessions until 21:05 UTC.',
+    'I\'ve subscribed to #4132 until it merges.',
+    'The watcher is active, CI is not green.',
+    'The watcher is active but CI failed on an unrelated job.',
+    'There are no findings and subscription `327b4ea0` is live.',
   ]) {
     assert.equal(classifyAssistantStop(step + text).reason, 'waiting-on-live-watcher', text);
   }
@@ -1134,6 +1138,10 @@ test('a named live subscription or watcher is a wait in the phrasings agents use
     'Subscription `327b4ea0` has ended.',
     'The subscription to #42 failed.',
     'I am not subscribed to #42.',
+    'I am no longer subscribed to #42.',
+    'Another session is subscribed to #42.',
+    'Another session is subscribed to github:pr:owner/repo#42.',
+    'Waiting for the subscription to register.',
     'The watch isn\'t armed.',
     'Waiting for the review.',
   ]) {

@@ -51,12 +51,14 @@ When a pin looks necessary, fix the code or the missing check instead, or
 record the pin as an approval blocker and continue independent work.
 Do not ask again about an operation the user already authorized.
 
-An approval given during the task ("I'm approving everything you need to get
-this live", "go, all approved") covers every remaining step of that task that
-was the user's to approve, including anything you were holding for their go.
-Act on it now. It does not cover a different task, a hold another owner placed,
-or a technical condition such as a failing check, an unfinished migration or a
-safety window: say which of those remain and when each clears.
+An approval covers what it names. "I approve staging" releases staging and
+leaves a separately reserved production approval in place. An explicit blanket
+approval ("I'm approving everything you need to get this live") covers every
+remaining step of that task that was the user's to approve, including anything
+you were holding for their go. Act on either at once. Neither covers a
+different task, a hold another owner placed, or a technical condition such as
+a failing check, an unfinished migration or a safety window: say which of
+those remain and when each clears.
 
 Do not invent a gate. Work waits for the user only when the user, a repository
 rule or an enforced approval reserves it. When delivery is part of the task, a
