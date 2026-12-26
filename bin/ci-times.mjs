@@ -96,8 +96,12 @@ const seconds = (from, to) => (Date.parse(to) - Date.parse(from)) / 1000;
 export function runSeries(jobs) {
   const done = jobs.filter((job) => job.conclusion === 'success' && job.started_at && job.completed_at);
   if (!done.length) return [];
-  const series = [];
-  const add = (kind, job, step, value) => value >= 0 && series.push({ kind, job, step, value });
+  // Jobs may share a name. A run is one sample, so keep the slowest of them.
+  const series = new Map();
+  const add = (kind, job, step, value) => {
+    const key = JSON.stringify([kind, job, step]);
+    if (value >= 0 && !(series.get(key)?.value >= value)) series.set(key, { kind, job, step, value });
+  };
   const kinds = new Set();
   for (const job of done) {
     const marker = job.steps?.find((step) => step.name.includes(FULL_SUITE));
@@ -117,7 +121,7 @@ export function runSeries(jobs) {
   const from = done.map((job) => job.created_at).sort()[0];
   const to = done.map((job) => job.completed_at).sort().at(-1);
   add('workflow', kinds.size === 1 ? [...kinds][0].trim() : '', '', seconds(from, to));
-  return series;
+  return [...series.values()];
 }
 
 /** Verdict for one series. Samples are `{ at, sha, value }`. */
@@ -189,26 +193,43 @@ async function limited(path) {
   }
 }
 
+/** Every item GitHub will list, and whether it held some back (it stops a
+ *  filtered run search at 1,000). */
+async function listAll(path, query, field) {
+  const items = [];
+  for (let page = 1; ; page++) {
+    const body = await limited(`${path}?${new URLSearchParams({ ...query, per_page: '100', page: String(page) })}`);
+    items.push(...body[field]);
+    if (items.length >= body.total_count) return { items, truncated: false };
+    if (!body[field].length) return { items, truncated: true };
+  }
+}
+
 async function windowRuns({ repo, workflow, event, branch, from, to, count }) {
   // One query a day keeps a busy week from hiding behind GitHub's result cap.
   const days = [];
   for (let end = to; end > from; end -= DAY) days.push([Math.max(from, end - DAY), end]);
   const stamp = (ms) => new Date(ms).toISOString().slice(0, 19) + 'Z';
-  const pages = await Promise.all(days.map(([start, end]) => {
-    const query = new URLSearchParams({ event, status: 'success', per_page: '100', created: `${stamp(start)}..${stamp(end - 1000)}` });
-    if (event === 'push') query.set('branch', branch);
-    return limited(`repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs?${query}`);
-  }));
+  const pages = await Promise.all(
+    days.map(([start, end]) =>
+      listAll(
+        `repos/${repo}/actions/workflows/${encodeURIComponent(workflow)}/runs`,
+        { event, status: 'success', created: `${stamp(start)}..${stamp(end - 1000)}`, ...(event === 'push' ? { branch } : {}) },
+        'workflow_runs',
+      ),
+    ),
+  );
   const found = pages
-    .flatMap((page) => page.workflow_runs)
+    .flatMap((page) => page.items)
     // A rerun repeats only some jobs, so its times are not a whole run's.
     .filter((item) => item.run_attempt === 1)
     .sort((a, b) => a.created_at.localeCompare(b.created_at));
   const runs = await Promise.all(sampleEvenly(found, count).map(async (item) => {
-    const { jobs } = await limited(`repos/${repo}/actions/runs/${item.id}/jobs?per_page=100`);
+    const { items: jobs, truncated } = await listAll(`repos/${repo}/actions/runs/${item.id}/jobs`, {}, 'jobs');
+    if (truncated) throw new Error(`GitHub did not list every job of run ${item.id}`);
     return { at: item.created_at, sha: item.head_sha, jobs };
   }));
-  return { found: found.length, runs };
+  return { found: found.length, truncated: pages.some((page) => page.truncated), runs };
 }
 
 export async function measure(options) {
@@ -231,6 +252,7 @@ export async function measure(options) {
           event,
           baselineRuns: { found: before.found, sampled: before.runs.length },
           currentRuns: { found: after.found, sampled: after.runs.length },
+          incomplete: before.truncated || after.truncated,
           layoutChanged: series.some((row) => row.kind === 'job' && ['new', 'gone'].includes(row.verdict)),
           series,
         };
@@ -262,6 +284,7 @@ export function markdown(result) {
   for (const group of result.groups) {
     const { baselineRuns: b, currentRuns: c } = group;
     lines.push('', `## ${group.workflow} on ${group.event}`, '', `Sampled ${c.sampled} of ${c.found} current and ${b.sampled} of ${b.found} baseline runs.`);
+    if (group.incomplete) lines.push('', 'Incomplete: a day had more runs than GitHub lists, so its earliest were not sampled.');
     if (group.layoutChanged) lines.push('', 'Jobs were added or removed, so the workflow total compares different work.');
     // Whole workflows and jobs always show; a step or queue only when it moved.
     const rows = group.series

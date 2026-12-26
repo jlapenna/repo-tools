@@ -217,8 +217,9 @@ health checks.
   (p < 0.05); it names the sampled commits the shift lies between. `noisy`
   failed that test and `insufficient` had under eight runs in a window.
   `layoutChanged` marks a workflow whose jobs were added or removed, so its
-  total compares different work. Samples are successful first attempts only.
-  Two workflows at the defaults cost about 460 REST requests. Read-only through
+  total compares different work. Samples are successful first attempts only,
+  one per run: jobs that share a name count as their slowest. `incomplete` marks
+  a day with more runs than GitHub lists. Two workflows at the defaults cost about 460 REST requests. Read-only through
   `gh api`; verdicts never change the exit status, and a failed measurement
   exits 1.
 - `repo-watch-prs [--strict] [--repo OWNER/NAME] PR...` —

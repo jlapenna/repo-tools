@@ -80,6 +80,20 @@ test('a run yields workflow, job, queue and step times and ignores skipped work'
   assert.deepEqual(runSeries([job('manual', { conclusion: 'skipped' })]), []);
 });
 
+test('jobs sharing a name give one sample per run, the slowest', () => {
+  const run = (i, took) => ({
+    at: at(i),
+    sha: `s${i}`,
+    jobs: [job('Test', { took, steps: [step('unit', took)] }), job('Test', { queued: 9, took: took - 10, steps: [step('unit', took - 10)] })],
+  });
+  const rows = analyze({ before: [0, 1, 2, 3].map((i) => run(i, 30)), after: [4, 5, 6, 7].map((i) => run(i, 60)) }, options);
+  for (const kind of ['job', 'step']) {
+    const row = rows.find((item) => item.kind === kind);
+    assert.deepEqual([row.baselineRuns, row.currentRuns, row.baselineMedian, row.currentMedian, row.verdict], [4, 4, 30, 60, 'insufficient']);
+  }
+  assert.equal(rows.find((row) => row.kind === 'queue').currentMedian, 9);
+});
+
 test('full-suite and short-circuit runs are separate series', () => {
   const run = (i, conclusion, took) => ({ at: at(i), sha: `s${i}`, jobs: [job('e2e', { took, steps: [step('Run [full-suite]', took, conclusion)] })] });
   const rows = analyze(
@@ -110,27 +124,36 @@ test('measures through gh, skips reruns, and fails loudly when gh does', () => {
 const url = process.argv[3];
 if (process.env.GH_FAIL) { console.error('HTTP 401'); process.exit(1); }
 const out = (value) => console.log(JSON.stringify(value));
+const page = Number(new URLSearchParams(url.split('?')[1]).get('page'));
 const jobs = /runs\\/(\\d+)\\/jobs/.exec(url);
 if (jobs) {
   const took = Number(jobs[1]) * 1000;
   const t = Date.UTC(2026, 0, 1);
-  out({ jobs: [{ name: 'build', conclusion: 'success', created_at: new Date(t).toISOString(), started_at: new Date(t).toISOString(), completed_at: new Date(t + took).toISOString(), steps: [] }] });
+  // The slowest job is alone on page two.
+  out({ total_count: 101, jobs: page === 1 ? Array.from({ length: 100 }, (_, i) => ({ name: 'quick ' + i, conclusion: 'success', created_at: new Date(t).toISOString(), started_at: new Date(t).toISOString(), completed_at: new Date(t + 1000).toISOString(), steps: [] })) : [{ name: 'build', conclusion: 'success', created_at: new Date(t).toISOString(), started_at: new Date(t).toISOString(), completed_at: new Date(t + took).toISOString(), steps: [] }] });
 } else if (url.includes('/runs?')) {
   const query = new URLSearchParams(url.split('?')[1]);
   const start = query.get('created').split('..')[0];
   const recent = Date.now() - Date.parse(start) < 7.5 * 86400000;
   const run = (id, run_attempt) => ({ id, run_attempt, created_at: start, head_sha: 'c'.repeat(40) });
-  out({ workflow_runs: query.get('event') === 'push' ? [run(recent ? 200 : 100, 1), run(recent ? 200 : 100, 1), run(99999, 2)] : [] });
+  const push = query.get('event') === 'push';
+  // Page two holds one run. With GH_CAP, GitHub claims more than it serves.
+  const listed = page === 1 ? [run(recent ? 200 : 100, 1), run(99999, 2)] : page === 2 ? [run(recent ? 200 : 100, 1)] : [];
+  out({ total_count: push ? (process.env.GH_CAP ? 2000 : 3) : 0, workflow_runs: push ? listed : [] });
 } else out({ default_branch: 'main' });
 `,
     );
     chmodSync(path.join(dir, 'gh'), 0o755);
     const env = { ...process.env, PATH: `${dir}${path.delimiter}${process.env.PATH}` };
-    const args = [script, '--repo', 'a/b', '--workflow', 'ci.yml'];
+    const args = [script, '--repo', 'a/b', '--workflow', 'ci.yml', '--runs', '8'];
     const result = JSON.parse(execFileSync(process.execPath, [...args, '--json'], { env, encoding: 'utf8' }));
     const [push, pr] = result.groups;
     assert.deepEqual([push.currentRuns.found, push.baselineRuns.found, pr.series.length], [14, 56, 0]);
-    const row = push.series.find((item) => item.kind === 'job');
+    const row = push.series.find((item) => item.job === 'build' && item.kind === 'job');
+    const total = push.series.find((item) => item.kind === 'workflow');
+    assert.deepEqual([total.baselineMedian, total.currentMedian, push.incomplete], [100, 200, false]);
+    const capped = JSON.parse(execFileSync(process.execPath, [...args, '--json'], { env: { ...env, GH_CAP: '1' }, encoding: 'utf8' }));
+    assert.equal(capped.groups[0].incomplete, true);
     assert.deepEqual([row.verdict, row.baselineMedian, row.currentMedian], ['regressed', 100, 200]);
     assert.equal(push.layoutChanged, false);
     assert.match(execFileSync(process.execPath, args, { env, encoding: 'utf8' }), /\| regressed \| job \| build \| 100s \| 200s \| \+100s \(100%\) \|/);
