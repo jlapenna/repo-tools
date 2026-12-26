@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.11.0](https://github.com/jlapenna/repo-tools/compare/v5.10.0...v5.11.0) (2026-12-26)
+
+
+### Features
+
+* **ci-times:** name what made CI slower ([#457](https://github.com/jlapenna/repo-tools/issues/457)) ([ebd3805](https://github.com/jlapenna/repo-tools/commit/ebd38056412977149e5c7f51353aabf66f247ec7))
+
 ## [5.10.0](https://github.com/jlapenna/repo-tools/compare/v5.9.2...v5.10.0) (2026-12-26)
 
 
