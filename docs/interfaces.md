@@ -28,6 +28,7 @@ Nx-inferred targets are intentionally not listed. Runtime status is not inferred
 | repo-restore-worktree | [bin/restore-worktree.sh](../bin/restore-worktree.sh) |
 | repo-safe-remove-worktree | [bin/safe-remove-worktree.sh](../bin/safe-remove-worktree.sh) |
 | repo-scan-live-processes | [bin/scan-live-processes.sh](../bin/scan-live-processes.sh) |
+| repo-session-history | [bin/session-history.mjs](../bin/session-history.mjs) |
 | repo-set-tmux-task-title | [plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs](../plugins/repo-tools/scripts/repo-set-tmux-task-title.mjs) |
 | repo-skill-evals | [bin/skill-evals.mjs](../bin/skill-evals.mjs) |
 | repo-skill-evals-job | [bin/skill-evals-job.mjs](../bin/skill-evals-job.mjs) |
