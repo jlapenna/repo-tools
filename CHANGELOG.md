@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.0](https://github.com/jlapenna/repo-tools/compare/v5.12.0...v5.13.0) (2026-12-26)
+
+
+### Features
+
+* **session-history:** export recent agent sessions for retrospective jobs ([#464](https://github.com/jlapenna/repo-tools/issues/464)) ([82d8336](https://github.com/jlapenna/repo-tools/commit/82d83363aa333c05d0abaede1de14b4fe55db2c7))
+
 ## [5.12.0](https://github.com/jlapenna/repo-tools/compare/v5.11.1...v5.12.0) (2026-12-26)
 
 
