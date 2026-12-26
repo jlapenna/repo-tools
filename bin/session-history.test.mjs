@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -45,10 +45,36 @@ test('exports in-window sessions with an index and prints counts only', async t 
   await assert.rejects(exportHistory(['--out', out], { client, now, log() {} }), /EEXIST/);
 });
 
-test('a failed listing is an error, never an empty history', async t => {
+test('a retrieval failure is an error that names no session or response', async t => {
   const root = mkdtempSync(path.join(tmpdir(), 'session-history-'));
   t.after(() => rmSync(root, { recursive: true }));
-  const client = { async get() { throw Error('HTTP 500'); } };
-  await assert.rejects(exportHistory(['--out', path.join(root, 'x')], { client, now, log() {} }), /HTTP 500/);
-  await assert.rejects(exportHistory(['--out', path.join(root, 'y'), '--days', '31'], { client, now }), /1 to 30/);
+  const failing = { async get(url) {
+    if (url === '/documents') return { items: [item('secret-id')], next_cursor: null };
+    throw Error(`Hindsight GET ${url} failed (HTTP 404): private response`);
+  } };
+  await assert.rejects(exportHistory(['--out', path.join(root, 'x')], { client: failing, now, log() {} }),
+    { message: 'Hindsight retrieval failed (HTTP 404). The export is incomplete.' });
+  await assert.rejects(exportHistory(['--out', path.join(root, 'y'), '--days', '31'], { client: failing, now }), /1 to 30/);
+});
+
+test('counts a correction whose request came before the window, and writes only to the new directory', async t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'session-history-'));
+  t.after(() => rmSync(root, { recursive: true }));
+  const client = { async get(url) {
+    if (url === '/documents') return { items: [item('a')], next_cursor: null };
+    return { original_text: lines([
+      { role: 'user', content: 'request', timestamp: '2026-12-13T11:59:58Z' },
+      { role: 'assistant', content: 'answer', timestamp: '2026-12-13T11:59:59Z' },
+      { role: 'user', content: 'No, keep the staged files', timestamp: '2026-12-13T12:00:00Z' },
+    ]) };
+  } };
+  // link/../history is real/history, not the history directory beside the link.
+  mkdirSync(path.join(root, 'real/repo'), { recursive: true });
+  mkdirSync(path.join(root, 'history'));
+  symlinkSync(path.join(root, 'real/repo'), path.join(root, 'link'));
+  await exportHistory(['--out', `${root}/link/../history`], { client, now, log() {} });
+  assert.equal(existsSync(path.join(root, 'history/index.tsv')), false);
+  const [head, row] = readFileSync(path.join(root, 'real/history/index.tsv'), 'utf8').trimEnd().split('\n').map(r => r.split('\t'));
+  assert.equal(row[head.indexOf('corrections')], '1');
+  assert.equal(row[head.indexOf('user_turns')], '1');
 });

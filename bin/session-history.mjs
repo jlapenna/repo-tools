@@ -20,7 +20,7 @@ const columns = ['file', 'kind', 'mode', 'pipeline', 'started', 'minutes', 'user
 
 /** One session's in-window events as text, with the index facts about it. */
 export function renderSession(text, cutoff) {
-  const events = [];
+  const events = [], conversation = [];
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     const event = JSON.parse(line);
@@ -28,8 +28,10 @@ export function renderSession(text, cutoff) {
     if (['system', 'developer'].includes(event.role)) continue;
     // Legacy transcripts carry no event times; the caller checked their update time.
     const time = event.timestamp === undefined ? undefined : eventTime(event.timestamp);
-    if (time !== undefined && time < cutoff) continue;
-    events.push({ role: event.role, text: event.content, time });
+    const entry = { role: event.role, text: event.content, time };
+    // A correction can answer something said just before the window.
+    conversation.push({ ...entry, time: time ?? cutoff });
+    if (time === undefined || time >= cutoff) events.push(entry);
   }
   const times = events.map(e => e.time).filter(t => t !== undefined);
   const start = times[0];
@@ -44,7 +46,7 @@ export function renderSession(text, cutoff) {
     minutes: start === undefined ? '' : minutes(times.at(-1) - start),
     user_turns: count('user'),
     actions: count('action'),
-    corrections: corrections({ messages: events.map(e => ({ ...e, time: e.time ?? cutoff })) }, undefined, cutoff).length,
+    corrections: corrections({ messages: conversation }, undefined, cutoff).length,
     longest_gap_minutes: minutes(gap),
   };
 }
@@ -57,20 +59,30 @@ export async function exportHistory(args, { client, log = console.log, now = Dat
   const cutoff = daysBefore(values.days, now);
   client ??= conversationClient(values['expect-bank']);
   mkdirSync(values.out, { mode: 0o700 });
+  // path.join would resolve `link/..` differently from the directory just made.
+  const out = realpathSync.native(values.out);
   const rows = [], problems = { oversized: 0, unreadable: 0 };
-  for await (const { item, text, problem } of recentConversations(client, cutoff)) {
-    if (problem) { problems[problem]++; continue; }
-    let session;
-    try { session = renderSession(text, cutoff); } catch { problems.unreadable++; continue; }
-    if (!session.events) continue;
-    const meta = item.document_metadata ?? {};
-    const file = String(rows.length + 1).padStart(4, '0') + '.txt';
-    writeFileSync(path.join(values.out, file), session.body, { flag: 'wx', mode: 0o600 });
-    rows.push({ ...session, file, chars: session.body.length, kind: meta.lcars_run_id ? 'fleet' : 'interactive',
-      mode: meta.lcars_mode ?? '', pipeline: meta.lcars_pipeline ?? '', run: meta.lcars_run_id ?? '' });
+  try {
+    for await (const { item, text, problem } of recentConversations(client, cutoff)) {
+      if (problem) { problems[problem]++; continue; }
+      let session;
+      try { session = renderSession(text, cutoff); } catch { problems.unreadable++; continue; }
+      if (!session.events) continue;
+      const meta = item.document_metadata ?? {};
+      const file = String(rows.length + 1).padStart(4, '0') + '.txt';
+      writeFileSync(path.join(out, file), session.body, { flag: 'wx', mode: 0o600 });
+      const { body, ...facts } = session;
+      rows.push({ ...facts, file, chars: body.length, kind: meta.lcars_run_id ? 'fleet' : 'interactive',
+        mode: meta.lcars_mode ?? '', pipeline: meta.lcars_pipeline ?? '', run: meta.lcars_run_id ?? '' });
+    }
+  } catch (error) {
+    if (error.code) throw error;
+    // A client error quotes the document's ID and the response.
+    const status = /\(HTTP (\d{3})\)/.exec(error.message)?.[1];
+    throw Error(`Hindsight retrieval failed${status ? ` (HTTP ${status})` : ''}. The export is incomplete.`);
   }
   const cell = value => String(value).replace(/\s+/g, ' ');
-  writeFileSync(path.join(values.out, 'index.tsv'),
+  writeFileSync(path.join(out, 'index.tsv'),
     [columns, ...rows.map(row => columns.map(c => cell(row[c])))].map(r => r.join('\t')).join('\n') + '\n', { flag: 'wx', mode: 0o600 });
   const groups = Map.groupBy(rows, row => [row.kind, row.mode, row.pipeline].filter(Boolean).join(' '));
   const sum = (list, key) => list.reduce((total, row) => total + Number(row[key] || 0), 0);
