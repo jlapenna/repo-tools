@@ -8,6 +8,7 @@ python3 - "$here/scan-live-processes.sh" <<'PY'
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,5 +183,23 @@ exec bash "$3" "$2" --foreign-only
         assert result.returncode == 75 and result.stdout == "", (fault, result)
         assert result.stderr == "foreign process classification unavailable: caller identity is unverified\n"
         print(fault + "-process-view-refused: ok")
+    # A caller inside the target must not see the scan's own helper processes.
+    result = subprocess.run(["bash", str(scanner), str(target), "--foreign-only"],
+                            cwd=target, capture_output=True, text=True, timeout=15)
+    assert result.returncode == 0 and result.stdout == "", result
+    print("scan-helper-not-an-occupant: ok")
+    # A failed or shortened scan proves nothing about who is there.
+    stub = root / "stub"
+    stub.mkdir()
+    real_find = shutil.which("find")
+    for fault, body in (("failed", "exit 1"),
+                        ("cut-short", 'exec ' + real_find + ' "${@:1:$#-5}" -maxdepth 0 -printf "%p\\0%l\\0"')):
+        (stub / "find").write_text("#!/usr/bin/env bash\n" + body + "\n")
+        (stub / "find").chmod(0o700)
+        result = subprocess.run(["bash", str(scanner), str(target)], cwd=root,
+                                env=os.environ | {"PATH": str(stub) + ":" + os.environ["PATH"]},
+                                capture_output=True, text=True, timeout=15)
+        assert result.returncode == 75 and "scan unavailable" in result.stderr, (fault, result)
+        print(fault + "-scan-refused: ok")
 print("repo-scan-live-processes: ok")
 PY

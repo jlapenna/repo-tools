@@ -60,8 +60,8 @@ report_live_processes() {
   local target="$1"
   local -A ppid_of=() sid_of=()
   local pid_dir pid stat rest cur cwd link cmd label line
-  local own_root="" own_root_cmd="" own_hits=0 foreign_hits=0
-  local own_lines=() foreign_lines=()
+  local own_root="" own_root_cmd="" own_hits=0 foreign_hits=0 saw_self=false scan_complete=false
+  local own_lines=() foreign_lines=() cwd_links=()
 
   for pid_dir in /proc/[0-9]*; do
     pid="${pid_dir#/proc/}"
@@ -93,9 +93,20 @@ report_live_processes() {
     fi
   fi
 
-  for pid_dir in /proc/[0-9]*; do
+  # One find reads every cwd link: a readlink per process took most of the
+  # run time on a busy host. A process that exits meanwhile, or whose link is
+  # unreadable, yields no usable link.
+  # List the processes first, so that the scan's own helper is not among them.
+  cwd_links=(/proc/[0-9]*/cwd)
+  # "/" comes last and marks a scan that was not cut short.
+  while IFS= read -r -d '' pid_dir && IFS= read -r -d '' link; do
+    if [ "$pid_dir" = / ]; then
+      scan_complete="$saw_self"
+      continue
+    fi
+    pid_dir="${pid_dir%/cwd}"
     pid="${pid_dir#/proc/}"
-    link=$(readlink "$pid_dir/cwd" 2>/dev/null) || continue
+    [ "$pid" != "$$" ] || saw_self=true
     case "$link" in
       "$target" | "$target"/*) ;;
       *) continue ;;
@@ -123,7 +134,11 @@ report_live_processes() {
       foreign_lines+=("$pid  $link  $cmd")
       foreign_hits=$((foreign_hits + 1))
     fi
-  done
+  done < <(find "${cwd_links[@]}" / -maxdepth 0 -printf '%p\0%l\0' 2>/dev/null)
+  if [ "$scan_complete" != true ]; then
+    echo "REFUSING: could not read which processes are live." >&2
+    exit 2
+  fi
 
   echo "== live processes with cwd under $target =="
   if [ -n "$own_root" ]; then

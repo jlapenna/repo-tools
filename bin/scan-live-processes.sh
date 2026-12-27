@@ -90,9 +90,20 @@ is_own_process() {
 }
 
 found=0
-for pid_dir in "$PROC_ROOT"/[0-9]*; do
-  pid="${pid_dir##*/}"
-  link=$(readlink "$pid_dir/cwd" 2>/dev/null) || continue
+scan_complete=false
+# One find reads every cwd link: a readlink per process took most of the run
+# time on a busy host. A process that exits meanwhile, or whose link is
+# unreadable, yields no usable link.
+# List the processes first, so that the scan's own helper is not among them.
+cwd_links=("$PROC_ROOT"/[0-9]*/cwd)
+# "/" comes last and marks a scan that was not cut short.
+while IFS= read -r -d '' pid_dir && IFS= read -r -d '' link; do
+  if [[ $pid_dir == / ]]; then
+    scan_complete=true
+    continue
+  fi
+  pid_dir=${pid_dir%/cwd}
+  pid=${pid_dir##*/}
   case "$link" in
     "$target" | "$target"/*) ;;
     *) continue ;;
@@ -107,7 +118,11 @@ for pid_dir in "$PROC_ROOT"/[0-9]*; do
   fi
   echo "$pid  $link  $cmd"
   found=1
-done
+done < <(find "${cwd_links[@]}" / -maxdepth 0 -printf '%p\0%l\0' 2>/dev/null)
+if [[ $scan_complete != true ]]; then
+  echo 'live process scan unavailable: could not read process directories' >&2
+  exit 75
+fi
 
 if [[ $foreign_only == true ]]; then
   require_self_identity

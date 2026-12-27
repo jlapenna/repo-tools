@@ -71,6 +71,20 @@ grep -Fq 'REFUSING: 1 foreign live process(es)' "$tmp/out2"
 [ -d "$wt" ]
 unpark_foreign
 
+# 2b. A process scan that fails or is cut short refuses: it proves nothing
+#     about who is in the worktree.
+mkdir "$tmp/stub"
+real_find=$(command -v find)
+for fault in 'exit 1' "set -- \"\${@:1:\$#-5}\"; exec $real_find \"\$@\" -maxdepth 0 -printf '%p\\0%l\\0'"; do
+  printf '#!/usr/bin/env bash\n%s\n' "$fault" > "$tmp/stub/find"
+  chmod +x "$tmp/stub/find"
+  rc=0
+  PATH="$tmp/stub:$PATH" "$guard" "$wt" > "$tmp/out2b" 2>&1 || rc=$?
+  [ "$rc" -eq 2 ] || { echo "expected a failed scan to refuse, got $rc" >&2; cat "$tmp/out2b" >&2; exit 1; }
+  grep -Fq 'REFUSING: could not read which processes are live.' "$tmp/out2b"
+  [ -d "$wt" ]
+done
+
 # 3. Only the caller's own session lives there: removal completes and the
 #    caller is told its cwd is gone.
 run_as_own_session > "$tmp/out3" 2>&1 || { echo "expected own-session removal to succeed" >&2; cat "$tmp/out3" >&2; exit 1; }
