@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -73,8 +73,10 @@ test('counts a correction whose request came before the window, and writes only 
   mkdirSync(path.join(root, 'history'));
   symlinkSync(path.join(root, 'real/repo'), path.join(root, 'link'));
   await exportHistory(['--out', `${root}/link/../history`], { client, now, log() {} });
-  assert.equal(existsSync(path.join(root, 'history/index.tsv')), false);
+  assert.deepEqual(readdirSync(path.join(root, 'history')), []);
   const [head, row] = readFileSync(path.join(root, 'real/history/index.tsv'), 'utf8').trimEnd().split('\n').map(r => r.split('\t'));
+  const transcript = readFileSync(path.join(root, 'real/history', row[head.indexOf('file')]), 'utf8');
+  assert.equal(transcript, '[+0m] user: No, keep the staged files\n');
   assert.equal(row[head.indexOf('corrections')], '1');
   assert.equal(row[head.indexOf('user_turns')], '1');
 });
