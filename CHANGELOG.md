@@ -1,5 +1,24 @@
 # Changelog
 
+## [5.13.1](https://github.com/jlapenna/repo-tools/compare/v5.13.0...v5.13.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **worktree:** read all process directories in one pass during cleanup ([#469](https://github.com/jlapenna/repo-tools/issues/469)) ([2a3d4a4](https://github.com/jlapenna/repo-tools/commit/2a3d4a4c0c906a0dbb6e57c69d95c8d92a31af01))
+
+
+### Tests
+
+* **session-history:** verify transcript placement through symlink parents ([7ac733f](https://github.com/jlapenna/repo-tools/commit/7ac733ffc9c26101182bbd54d4023ea5841ed57a))
+* verify session transcripts stay in the directory created through a symlink ([#466](https://github.com/jlapenna/repo-tools/issues/466)) ([7ac733f](https://github.com/jlapenna/repo-tools/commit/7ac733ffc9c26101182bbd54d4023ea5841ed57a))
+
+
+### Miscellaneous Chores
+
+* **jobs:** enable built-in LCARS jobs instead of copying them ([#467](https://github.com/jlapenna/repo-tools/issues/467)) ([c44df90](https://github.com/jlapenna/repo-tools/commit/c44df901b2ef72e2858a8093b622b3be8e4a65ec))
+* **jobs:** enable the built-in LCARS jobs ([#468](https://github.com/jlapenna/repo-tools/issues/468)) ([a97a768](https://github.com/jlapenna/repo-tools/commit/a97a768704091b8d7e3eea6bb83f167c936d5d87))
+
 ## [5.13.0](https://github.com/jlapenna/repo-tools/compare/v5.12.0...v5.13.0) (2026-12-26)
 
 
