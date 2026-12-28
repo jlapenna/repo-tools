@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.2](https://github.com/jlapenna/repo-tools/compare/v5.13.1...v5.13.2) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** update all non-major dependencies ([#471](https://github.com/jlapenna/repo-tools/issues/471)) ([e697841](https://github.com/jlapenna/repo-tools/commit/e6978410393481cecddce343ae23bde96d596b49))
+
 ## [5.13.1](https://github.com/jlapenna/repo-tools/compare/v5.13.0...v5.13.1) (2026-12-27)
 
 
