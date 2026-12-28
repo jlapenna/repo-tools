@@ -65,10 +65,10 @@
     "test:skill-evals-native": "REPO_EVAL_NATIVE_CODEX=1 node --test bin/skill-evals-codex.test.mjs"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.15.0",
+    "@agentclientprotocol/sdk": "2.16.1",
     "@modelcontextprotocol/server": "2.6.0",
-    "@nx/devkit": "24.1.1",
-    "@typescript-eslint/utils": "8.76.0",
+    "@nx/devkit": "24.2.1",
+    "@typescript-eslint/utils": "8.77.0",
     "acorn": "8.19.2",
     "jsonc-parser": "3.3.1",
     "yaml": "2.9.1",
@@ -80,7 +80,7 @@
     "eslint": "10.17.0",
     "husky": "9.1.7",
     "semver": "7.8.6",
-    "typescript-eslint": "8.76.0",
+    "typescript-eslint": "8.77.0",
     "vitest": "5.1.2"
   }
 }
