@@ -38,7 +38,7 @@ const PROSE_AUTONOMY_GRANT_RE = new RegExp(
   // The phrase must open a sentence as an instruction, so quoted skill text,
   // pasted logs and test names that merely contain the words do not count.
   // Quoted spans, code and blockquotes are removed before this runs (see
-  // proseForGrant), and a sentence that ends in a question is not a grant.
+  // withoutQuotedText), and a sentence that ends in a question is not a grant.
   String.raw`(?:^|[.!?;,]\s+|\n\s*)(?:(?:please|now|ok(?:ay)?|so|then|and),?\s+)*(?:i\s+want\s+you\s+to\s+|you\s+should\s+)?` +
     '(?:' +
     [
@@ -52,8 +52,8 @@ const PROSE_AUTONOMY_GRANT_RE = new RegExp(
   'i',
 );
 
-// Removes text the user is quoting or pasting rather than saying.
-function proseForGrant(text) {
+// Removes text the writer is quoting or pasting rather than saying.
+function withoutQuotedText(text) {
   return stripCodeBlocks(text)
     .replace(/`[^`\n]*`/g, ' ')
     .replace(/^\s*>.*$/gm, ' ')
@@ -142,7 +142,9 @@ const OPTIONAL_HANDOFF_RE = new RegExp(
     String.raw`\bdo\s+you\s+want\s+(?:me\s+to|to\s+proceed|to\s+continue)\b`,
     String.raw`\blet\s+me\s+know\s+if\s+you(?:'d\s+like|\s+want|\s+prefer)\b`,
     String.raw`\bready\s+(?:for\s+me\s+)?to\s+(?:proceed|continue|merge|push|ship)\s*\?`,
-    String.raw`\b(?:your\s+call|needs\s+your\s+decision|left\s+for\s+you|next\s+action\s+for\s+you|still\s+yours\s+to\s+decide)\b`,
+    // "There's nothing left for you to do" reports completion.
+    String.raw`(?<!\b(?:nothing|none|no\s+\w+)\s+(?:is\s+|are\s+)?)\bleft\s+for\s+you\b`,
+    String.raw`\b(?:your\s+call|needs\s+your\s+decision|next\s+action\s+for\s+you|still\s+yours\s+to\s+decide)\b`,
   ].join('|'),
   'i',
 );
@@ -654,6 +656,8 @@ export function classifyAssistantStop(assistantText) {
   }
 
   const closing = tailWindow(prose);
+  // Quoting a handoff phrase, as when discussing this hook, is not a handoff.
+  const hasOptionalHandoff = OPTIONAL_HANDOFF_RE.test(tailWindow(withoutQuotedText(prose)));
   const hasConcreteBlocker = CONCRETE_BLOCKER_RE.test(prose);
   // Only affirmative claims count as a wakeup, judged one sentence at a time so
   // that unrelated news on the same line cannot hide a live watcher.
@@ -668,7 +672,7 @@ export function classifyAssistantStop(assistantText) {
   const nonEmptyLines = prose.split('\n').map((line) => line.trim()).filter(Boolean);
   const lastLine = nonEmptyLines.at(-1) ?? '';
 
-  if (hasLiveWatcher && !OPTIONAL_HANDOFF_RE.test(closing) && !lastLine.endsWith('?')) {
+  if (hasLiveWatcher && !hasOptionalHandoff && !lastLine.endsWith('?')) {
     return { stalled: false, reason: 'waiting-on-live-watcher' };
   }
 
@@ -676,7 +680,7 @@ export function classifyAssistantStop(assistantText) {
     return { stalled: true, reason: 'announced-next-step' };
   }
 
-  if (OPTIONAL_HANDOFF_RE.test(closing) && !hasConcreteBlocker) {
+  if (hasOptionalHandoff && !hasConcreteBlocker) {
     return { stalled: true, reason: 'optional-question-or-handoff' };
   }
 
@@ -936,7 +940,7 @@ export function formatHookOutput(harness, decision) {
 
 export function isPlainWordsAutonomyRequest(text) {
   const raw = String(text ?? '').trim();
-  return PROSE_AUTONOMY_GRANT_RE.test(proseForGrant(raw)) && !USER_STOP_DIRECTIVE_RE.test(raw);
+  return PROSE_AUTONOMY_GRANT_RE.test(withoutQuotedText(raw)) && !USER_STOP_DIRECTIVE_RE.test(raw);
 }
 
 // UserPromptSubmit: when the user asks for autonomy in plain words without
