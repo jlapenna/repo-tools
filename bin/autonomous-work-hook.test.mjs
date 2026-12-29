@@ -1213,6 +1213,26 @@ test('a named live subscription or watcher is a wait in the phrasings agents use
   );
 });
 
+test('negated or quoted handoff phrases are not handoffs, and real ones still are', () => {
+  for (const text of [
+    "The deployment succeeded and there's nothing left for you to do.",
+    'All checks pass. Nothing is left for you.',
+    'The page is live, with no steps left for you.',
+    'The hook looks for "left for you" and "want me to" at the end of a reply.',
+    'The hook matches `your call` in the closing text.',
+  ]) {
+    assert.deepEqual(classifyAssistantStop(text), { stalled: false, reason: 'completed' }, text);
+  }
+  for (const text of [
+    'The merge is left for you.',
+    'Nothing failed, and two items are left for you.',
+    'The "publish" step is your call.',
+    'The fix is ready. Want me to merge `main` first?',
+  ]) {
+    assert.equal(classifyAssistantStop(text).reason, 'optional-question-or-handoff', text);
+  }
+});
+
 test('run-autonomous-work-hook.sh discovers fnm node off PATH and fails open when node or plugin root is unavailable', async () => {
   await withTempDir((dir) => {
     const launcher = join(root, 'plugins/repo-tools/scripts/run-autonomous-work-hook.sh');
