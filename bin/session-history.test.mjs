@@ -3,7 +3,7 @@ import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, sy
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { exportHistory } from './session-history.mjs';
+import { exportHistory, renderSession } from './session-history.mjs';
 
 const now = Date.parse('2026-12-20T12:00:00Z');
 const lines = events => events.map(e => JSON.stringify(e)).join('\n');
@@ -79,4 +79,23 @@ test('counts a correction whose request came before the window, and writes only 
   assert.equal(transcript, '[+0m] user: No, keep the staged files\n');
   assert.equal(row[head.indexOf('corrections')], '1');
   assert.equal(row[head.indexOf('user_turns')], '1');
+});
+
+test('subscription notices stay in the transcript without counting as user turns or correction prompts', () => {
+  const notice = '[lcars-event] github:pr:example/project#1 merged\nSubscription ' + 'a'.repeat(32) + ' has ended.';
+  const wrapped = 'The lcars-notices plugin sent a message:\n' + notice.replace(' has ended.', '; active');
+  const session = renderSession(lines([
+    { role: 'user', content: wrapped },
+    { role: 'assistant', content: 'Checking the merge.' },
+    { role: 'user', content: 'No, please check the tests.' },
+    { role: 'assistant', content: 'Tests passed.' },
+    { role: 'user', content: notice },
+    { role: 'user', content: 'No, check the other branch.' },
+    { role: 'user', content: '[lcars-event] is a marker. What does it mean?' },
+  ]), now);
+  assert.equal(session.user_turns, 3);
+  assert.equal(session.corrections, 1);
+  assert.equal(session.events, 7);
+  assert.ok(session.body.startsWith('[?] user: ' + wrapped + '\n'));
+  assert.ok(session.body.includes('\n[?] user: ' + notice + '\n'));
 });
