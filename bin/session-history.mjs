@@ -18,9 +18,17 @@ import { corrections } from './skill-evals-author.mjs';
 
 const columns = ['file', 'kind', 'mode', 'pipeline', 'started', 'minutes', 'user_turns', 'actions', 'corrections', 'longest_gap_minutes', 'chars', 'run'];
 
+// Subscription deliveries can arrive in the user role, directly or via the
+// notices plugin. Require the subscription line too so mentions still count.
+function isNotice(text) {
+  return /^(?:The lcars-notices plugin sent a message:\r?\n)?\[lcars-event\] /.test(text) &&
+    /^Subscription [a-f0-9]{32}(?:;| has ended\.)/m.test(text);
+}
+
 /** One session's in-window events as text, with the index facts about it. */
 export function renderSession(text, cutoff) {
   const events = [], conversation = [];
+  let userTurns = 0;
   for (const line of text.split('\n')) {
     if (!line.trim()) continue;
     const event = JSON.parse(line);
@@ -29,23 +37,25 @@ export function renderSession(text, cutoff) {
     // Legacy transcripts carry no event times; the caller checked their update time.
     const time = event.timestamp === undefined ? undefined : eventTime(event.timestamp);
     const entry = { role: event.role, text: event.content, time };
+    const inWindow = time === undefined || time >= cutoff;
+    if (inWindow) events.push(entry);
+    if (entry.role === 'user' && isNotice(entry.text)) continue;
     // A correction can answer something said just before the window.
     conversation.push({ ...entry, time: time ?? cutoff });
-    if (time === undefined || time >= cutoff) events.push(entry);
+    if (inWindow && entry.role === 'user') userTurns++;
   }
   const times = events.map(e => e.time).filter(t => t !== undefined);
   const start = times[0];
   let gap = 0;
   for (let i = 1; i < times.length; i++) gap = Math.max(gap, times[i] - times[i - 1]);
   const minutes = ms => Math.round(ms / 60000);
-  const count = role => events.filter(e => e.role === role).length;
   return {
     events: events.length,
     body: events.map(e => `[${e.time === undefined ? '?' : '+' + minutes(e.time - start) + 'm'}] ${e.role}: ${e.text}`).join('\n') + '\n',
     started: start === undefined ? '' : new Date(start).toISOString(),
     minutes: start === undefined ? '' : minutes(times.at(-1) - start),
-    user_turns: count('user'),
-    actions: count('action'),
+    user_turns: userTurns,
+    actions: events.filter(e => e.role === 'action').length,
     corrections: corrections({ messages: conversation }, undefined, cutoff).length,
     longest_gap_minutes: minutes(gap),
   };

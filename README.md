@@ -229,8 +229,10 @@ health checks.
 - `repo-session-history --out NEW_DIR [--days 7] [--expect-bank BANK]` — export
   the agent sessions Hindsight retained for this repository in the last 1 to 30
   days, interactive and LCARS-dispatched, as one text transcript each plus an
-  `index.tsv` (kind, mode, pipeline, duration, actions, user corrections,
-  longest gap, run ID). LCARS retrospective jobs read it. Transcripts are
+  `index.tsv` (kind, mode, pipeline, duration, actions, user turns, corrections,
+  longest gap, run ID). Subscription notices with an LCARS event header and
+  subscription ID stay in the transcript but do not count as user turns or
+  supply prompts for corrections. LCARS retrospective jobs read the index. Transcripts are
   private: the directory is mode 0700, belongs outside Git, and only counts are
   printed. Some fleet harnesses stamp every event with the save time, so take a fleet
   run's duration from LCARS or GitHub. Unreadable and oversized sessions are
