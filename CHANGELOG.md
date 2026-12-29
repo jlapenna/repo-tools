@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.4](https://github.com/jlapenna/repo-tools/compare/v5.13.3...v5.13.4) (2026-12-29)
+
+
+### Bug Fixes
+
+* **autonomous-work:** ignore negated or quoted handoff phrases in the stop hook ([#476](https://github.com/jlapenna/repo-tools/issues/476)) ([51993a5](https://github.com/jlapenna/repo-tools/commit/51993a59a090be2aa58360bb1747ecae6f706af5))
+
 ## [5.13.3](https://github.com/jlapenna/repo-tools/compare/v5.13.2...v5.13.3) (2026-12-29)
 
 
