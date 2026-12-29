@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.3](https://github.com/jlapenna/repo-tools/compare/v5.13.2...v5.13.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **session-history:** exclude subscription notices from user turn counts ([#474](https://github.com/jlapenna/repo-tools/issues/474)) ([7eb68b8](https://github.com/jlapenna/repo-tools/commit/7eb68b8cf7c3fc6f1e9c1ff8f62c395b6590939a))
+
 ## [5.13.2](https://github.com/jlapenna/repo-tools/compare/v5.13.1...v5.13.2) (2026-12-28)
 
 
