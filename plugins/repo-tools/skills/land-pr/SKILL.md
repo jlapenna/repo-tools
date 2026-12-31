@@ -182,7 +182,16 @@ when interpreting who merged a PR.
    about it.
 3. Confirm a linked issue closed only when the merged PR completed it. Do not
    close partial or follow-up work silently.
-4. Hand teardown to `worktree-hygiene`. Use its guarded
+4. Retire any superseded pull requests and delegated Work. If this PR
+   cherry-picked, collapsed, or otherwise landed the changes from another open
+   PR (including a prerequisite or sibling PR held in draft before merge),
+   close that superseded PR with a comment naming this merged PR and its merge
+   commit (`gh pr close <n> --repo <owner/name> --comment "Superseded by
+   #<merged> (<merge-sha>)."`) and cancel any unmerged native LCARS Work item
+   behind it (`lcars work cancel <id>`). LCARS and PR auto-heal do not
+   auto-close draft PRs or settle held draft Work when another PR lands the
+   same changes; never leave a superseded PR open in draft after merge.
+5. Hand teardown to `worktree-hygiene`. Use its guarded
    `repo-prune-merged-worktrees` procedure and exact merged-head or ancestry
    evidence. Preserve foreign live processes, locks, and every guard refusal;
    report the exact retained path and unblock condition. Finish only the
