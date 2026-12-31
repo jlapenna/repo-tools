@@ -294,8 +294,17 @@ def source(path, hours, occupancy=True):
     if hours <= 0:
         raise Refusal("positive-creation-window-required")
     identity = creation(path, hours)
-    common = text(path, "rev-parse", "--path-format=absolute", "--git-common-dir")
-    admin = Path(text(path, "rev-parse", "--absolute-git-dir"))
+    rev_lines = git(
+        path, "rev-parse", "--path-format=absolute",
+        "--git-common-dir", "--absolute-git-dir",
+        "--git-path", "info/sparse-checkout", "--shared-index-path",
+    ).decode().splitlines()
+    if len(rev_lines) < 3:
+        raise Refusal("git-state-unverifiable")
+    common = rev_lines[0]
+    admin = Path(rev_lines[1])
+    sparse = Path(rev_lines[2])
+    has_split_index = len(rev_lines) > 3 and bool(rev_lines[3].strip())
     records = text(path, "worktree", "list", "--porcelain")
     paths = [line[9:] for line in records.splitlines() if line.startswith("worktree ")]
     if not paths or str(path) == paths[0] or str(path) not in paths:
@@ -314,7 +323,6 @@ def source(path, hours, occupancy=True):
     if any(os.path.lexists(admin / name) for name in (*OPERATIONS, "MERGE_AUTOSTASH")
            if name not in (MERGE_FILES if os.path.lexists(admin / "MERGE_HEAD") else set())):
         raise Refusal("operation-state-needs-independent-recovery")
-    sparse = Path(text(path, "rev-parse", "--path-format=absolute", "--git-path", "info/sparse-checkout"))
     if os.path.lexists(admin / "info/sparse-checkout") or os.path.lexists(sparse):
         raise Refusal("sparse-checkout-needs-independent-recovery")
     config = None
@@ -322,22 +330,26 @@ def source(path, hours, occupancy=True):
         if text(path, "config", "--bool", "--get", "extensions.worktreeConfig") != "true":
             raise Refusal("worktree-config-needs-independent-recovery")
         config = identity_config(admin / "config.worktree")
-    if text(path, "rev-parse", "--shared-index-path"):
+    if has_split_index:
         raise Refusal("split-index-needs-independent-recovery")
     entries = git(path, "ls-files", "--sparse", "--stage", "-z").split(b"\0")
     objects = []
+    has_gitlink = False
     for entry in entries:
         if not entry:
             continue
         mode, oid, stage = entry.split(b"\t", 1)[0].split()
         if stage != b"0" or mode == b"040000":
             raise Refusal("unmerged-or-sparse-index")
-        if mode != b"160000":
+        if mode == b"160000":
+            has_gitlink = True
+        else:
             objects.append(oid.decode())
     merge_state = resolved_merge(path, admin)
-    submodules = git(path, "submodule", "status", "--recursive").splitlines()
-    if any(line and line[:1] != b"-" for line in submodules):
-        raise Refusal("initialized-submodule")
+    if has_gitlink or os.path.lexists(path / ".gitmodules"):
+        submodules = git(path, "submodule", "status", "--recursive").splitlines()
+        if any(line and line[:1] != b"-" for line in submodules):
+            raise Refusal("initialized-submodule")
     if occupancy:
         if not Path("/proc/self/stat").is_file():
             raise Refusal("linux-process-evidence-required")
@@ -533,7 +545,7 @@ def verify(archive, path, occupancy=True):
     return manifest
 
 
-def prepare(path, expected, hours):
+def prepare(path, expected, hours, preverify=True):
     global PREPARED_ARCHIVE
     before = source(path, hours)
     if before["head"] != expected:
@@ -603,12 +615,13 @@ def prepare(path, expected, hours):
     (archive / "restore.sh").write_text("repo-restore-worktree " + shlex.quote(str(archive)) + "\n")
     for child in archive.iterdir():
         child.chmod(0o600)
-    verify(archive, path)
+    if preverify:
+        verify(archive, path)
     return archive, manifest
 
 
 def retire(path, expected, hook, hours):
-    archive, manifest = prepare(path, expected, hours)
+    archive, manifest = prepare(path, expected, hours, preverify=bool(hook))
     guard = archive / "remove-snapshot.sh"
     guard.write_text("#!/usr/bin/env bash\nset -euo pipefail\nexec " +
                      shlex.quote(str(HERE / "safe-remove-worktree.sh")) +

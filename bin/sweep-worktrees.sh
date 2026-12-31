@@ -219,6 +219,7 @@ in_scope() {
 safe_paths=()
 safe_branches=()
 safe_heads=()
+safe_reasons=()
 prunable_paths=()
 prunable_branches=()
 path=""; head=""; branch=""; locked=false
@@ -254,7 +255,7 @@ while IFS= read -r line; do
         else
           if reason=$(worktree_evidence "$branch" "$head" "$path"); then
             emit SAFE "$path" "$branch" "$reason"
-            safe_paths+=("$path"); safe_branches+=("$branch"); safe_heads+=("$head")
+            safe_paths+=("$path"); safe_branches+=("$branch"); safe_heads+=("$head"); safe_reasons+=("$reason")
           else
             emit KEEP "$path" "$branch" "$reason"
           fi
@@ -296,8 +297,17 @@ fi
 order=$(for i in "${!safe_paths[@]}"; do printf '%s\t%s\n' "$(tr -cd '/' <<<"${safe_paths[$i]}" | wc -c)" "$i"; done | sort -k1,1nr | cut -f2)
 for i in $order; do
   p=${safe_paths[$i]}; b=${safe_branches[$i]}
-  h=${safe_heads[$i]}
-  if { needs_prs && ! cleanup_load_prs "$PRIMARY"; } ||
+  h=${safe_heads[$i]}; r=${safe_reasons[$i]}
+  if [[ $CREATED_HOURS != 0 && $r == parkable:created-age ]]; then
+    # Re-check HEAD and landing here; created-worktree.py retire immediately
+    # re-verifies every creation-age, Git-state, and occupancy invariant.
+    if [[ $(git -C "$p" rev-parse HEAD 2>/dev/null || true) != "$h" ]]; then
+      emit KEEP "$p" "$b" 'unverified:plan-changed'; continue
+    fi
+    if ! current_reason=$(landed_evidence "$b" "$h" 2>/dev/null); then
+      current_reason=$r
+    fi
+  elif { needs_prs && ! cleanup_load_prs "$PRIMARY"; } ||
     ! current_reason=$(worktree_evidence "$b" "$h" "$p") ||
     [[ $(git -C "$p" rev-parse HEAD) != "$h" ]] ||
     { [[ $CREATED_HOURS == 0 ]] && ! cleanup_worktree_idle "$p" "$b" "$IDLE_HOURS" >/dev/null; }; then

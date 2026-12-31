@@ -171,13 +171,23 @@ export function analyze(windows, options) {
   return [...table.values()].map(({ before, after, ...id }) => ({ ...id, ...compare(before, after, options) }));
 }
 
+const PERMANENT_GH_ERROR = /\bHTTP (?:400|401|404|422)\b|bad credentials|not logged in|gh auth login/i;
+
+export function isPermanentGhError(error) {
+  if (error?.code === 'ENOENT') return true;
+  const detail = String(error?.stderr || error?.message || '');
+  return PERMANENT_GH_ERROR.test(detail);
+}
+
 async function gh(path) {
   for (let attempt = 1; ; attempt++) {
     try {
       const { stdout } = await run('gh', ['api', path], { maxBuffer: 64 << 20, timeout: 60_000 });
       return JSON.parse(stdout);
     } catch (error) {
-      if (attempt === 3) throw new Error(`gh api ${path}: ${(error.stderr || error.message).trim()}`);
+      if (attempt === 3 || isPermanentGhError(error)) {
+        throw new Error(`gh api ${path}: ${(error.stderr || error.message).trim()}`);
+      }
       await new Promise((resolve) => setTimeout(resolve, 2000 * attempt));
     }
   }
