@@ -18,9 +18,14 @@ branch=$(git -C "$worktree" symbolic-ref --quiet --short HEAD || true)
 while IFS= read -r path; do
   [[ $path != "$worktree/"* ]] || { echo 'nested worktree must be handled first' >&2; exit 75; }
 done < <(sed -n 's/^worktree //p' <<<"$records")
-submodules=$(git -C "$worktree" submodule status --recursive) || exit 75
-if [[ -n $submodules ]] && grep -qv '^-' <<<"$submodules"; then
-  echo 'initialized submodule needs its own history archive' >&2; exit 75
+if [[ -e $worktree/.gitmodules || -L $worktree/.gitmodules ]] || {
+  stage_list=$(git -C "$worktree" ls-files --stage) || exit 75
+  grep -q '^160000 ' <<<"$stage_list"
+}; then
+  submodules=$(git -C "$worktree" submodule status --recursive) || exit 75
+  if [[ -n $submodules ]] && grep -qv '^-' <<<"$submodules"; then
+    echo 'initialized submodule needs its own history archive' >&2; exit 75
+  fi
 fi
 check_snapshot() {
   local occupants

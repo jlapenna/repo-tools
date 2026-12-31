@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { analyze, compare, median, parseOptions, runSeries, sampleEvenly, shiftIndex, slowerPValue } from './ci-times.mjs';
+import { analyze, compare, isPermanentGhError, median, parseOptions, runSeries, sampleEvenly, shiftIndex, slowerPValue } from './ci-times.mjs';
 
 const script = fileURLToPath(new URL('./ci-times.mjs', import.meta.url));
 const options = { threshold: 10, minSeconds: 10 };
@@ -129,33 +129,87 @@ test('rejects incomplete or nonsensical arguments', () => {
   assert.equal(parseOptions(['--repo', 'a/b', '--workflow', 'ci.yml']).threshold, 10);
 });
 
+test('classifies permanent gh errors so auth and 404 failures fail fast without retrying', () => {
+  assert.equal(isPermanentGhError({ stderr: 'gh: HTTP 401 Unauthorized' }), true);
+  assert.equal(isPermanentGhError({ stderr: 'gh: Not Found (HTTP 404)' }), true);
+  assert.equal(isPermanentGhError({ stderr: 'HTTP 422 Unprocessable Entity' }), true);
+  assert.equal(isPermanentGhError({ stderr: 'You are not logged into any GitHub hosts. Run: gh auth login' }), true);
+  assert.equal(isPermanentGhError({ code: 'ENOENT', message: 'spawn gh ENOENT' }), true);
+  assert.equal(isPermanentGhError({ stderr: 'gh: HTTP 502 Bad Gateway' }), false);
+  assert.equal(isPermanentGhError({ stderr: 'gh: HTTP 429 Too Many Requests' }), false);
+  assert.equal(isPermanentGhError({ stderr: 'gh: API rate limit exceeded (HTTP 403)' }), false);
+  assert.equal(isPermanentGhError({ message: 'ETIMEDOUT' }), false);
+});
+
 test('measures through gh, skips reruns, and fails loudly when gh does', () => {
   const dir = mkdtempSync(path.join(tmpdir(), 'ci-times-'));
   try {
+    const t = Date.UTC(2026, 0, 1);
+    const jobsPage1 = path.join(dir, 'jobs-p1.json');
+    writeFileSync(
+      jobsPage1,
+      JSON.stringify({
+        total_count: 101,
+        jobs: Array.from({ length: 100 }, (_, i) => ({
+          name: 'quick ' + i,
+          conclusion: 'success',
+          created_at: new Date(t).toISOString(),
+          started_at: new Date(t).toISOString(),
+          completed_at: new Date(t + 1000).toISOString(),
+          steps: [],
+        })),
+      }),
+    );
+    const cutoff = new Date(Date.now() - 7.5 * 86400000).toISOString().slice(0, 19) + 'Z';
+    const failCountFile = path.join(dir, 'fail-count');
+    const sq = (value) => `'${value.replace(/'/g, `'\\''`)}'`;
     // Recent days serve slower runs than baseline days; attempt 2 is absurd.
     writeFileSync(
       path.join(dir, 'gh'),
-      `#!${process.execPath}
-const url = process.argv[3];
-if (process.env.GH_FAIL) { console.error('HTTP 401'); process.exit(1); }
-const out = (value) => console.log(JSON.stringify(value));
-const page = Number(new URLSearchParams(url.split('?')[1]).get('page'));
-const jobs = /runs\\/(\\d+)\\/jobs/.exec(url);
-if (jobs) {
-  const took = Number(jobs[1]) * 1000;
-  const t = Date.UTC(2026, 0, 1);
-  // The slowest job is alone on page two.
-  out({ total_count: 101, jobs: page === 1 ? Array.from({ length: 100 }, (_, i) => ({ name: 'quick ' + i, conclusion: 'success', created_at: new Date(t).toISOString(), started_at: new Date(t).toISOString(), completed_at: new Date(t + 1000).toISOString(), steps: [] })) : [{ name: 'build', conclusion: 'success', created_at: new Date(t).toISOString(), started_at: new Date(t).toISOString(), completed_at: new Date(t + took).toISOString(), steps: [] }] });
-} else if (url.includes('/runs?')) {
-  const query = new URLSearchParams(url.split('?')[1]);
-  const start = query.get('created').split('..')[0];
-  const recent = Date.now() - Date.parse(start) < 7.5 * 86400000;
-  const run = (id, run_attempt) => ({ id, run_attempt, created_at: start, head_sha: 'c'.repeat(40) });
-  const push = query.get('event') === 'push';
-  // Page two holds one run. With GH_CAP, GitHub claims more than it serves.
-  const listed = page === 1 ? [run(recent ? 200 : 100, 1), run(99999, 2)] : page === 2 ? [run(recent ? 200 : 100, 1)] : [];
-  out({ total_count: push ? (process.env.GH_CAP ? 2000 : 3) : 0, workflow_runs: push ? listed : [] });
-} else out({ default_branch: 'main' });
+      `#!/usr/bin/env bash
+set -euo pipefail
+if [[ -n "\${GH_FAIL:-}" ]]; then
+  printf 'x\\n' >> ${sq(failCountFile)}
+  echo 'HTTP 401' >&2
+  exit 1
+fi
+url=$2
+page=1
+case "$url" in
+  *'&page='*) page=\${url##*'&page='}; page=\${page%%&*} ;;
+  *'?page='*) page=\${url##*'?page='}; page=\${page%%&*} ;;
+esac
+if [[ $url == */runs/*/jobs* ]]; then
+  rest=\${url#*/runs/}
+  id=\${rest%%/jobs*}
+  if [[ $page == 1 ]]; then
+    printf '%s\\n' "$(<${sq(jobsPage1)})"
+  else
+    printf '{"total_count":101,"jobs":[{"name":"build","conclusion":"success","created_at":"2026-01-01T00:00:00.000Z","started_at":"2026-01-01T00:00:00.000Z","completed_at":"2026-01-01T00:%02d:%02d.000Z","steps":[]}]}\\n' $((id / 60)) $((id % 60))
+  fi
+elif [[ $url == *'/runs?'* ]]; then
+  if [[ $url != *event=push* ]]; then
+    printf '{"total_count":0,"workflow_runs":[]}\\n'
+    exit 0
+  fi
+  created=\${url#*created=}
+  created=\${created%%&*}
+  start=\${created%%..*}
+  start=\${start//%3A/:}
+  if [[ $start > ${sq(cutoff)} ]]; then id=200; else id=100; fi
+  total=3
+  if [[ -n "\${GH_CAP:-}" ]]; then total=2000; fi
+  sha=cccccccccccccccccccccccccccccccccccccccc
+  if [[ $page == 1 ]]; then
+    printf '{"total_count":%s,"workflow_runs":[{"id":%s,"run_attempt":1,"created_at":"%s","head_sha":"%s"},{"id":99999,"run_attempt":2,"created_at":"%s","head_sha":"%s"}]}\\n' "$total" "$id" "$start" "$sha" "$start" "$sha"
+  elif [[ $page == 2 ]]; then
+    printf '{"total_count":%s,"workflow_runs":[{"id":%s,"run_attempt":1,"created_at":"%s","head_sha":"%s"}]}\\n' "$total" "$id" "$start" "$sha"
+  else
+    printf '{"total_count":%s,"workflow_runs":[]}\\n' "$total"
+  fi
+else
+  printf '{"default_branch":"main"}\\n'
+fi
 `,
     );
     chmodSync(path.join(dir, 'gh'), 0o755);
@@ -181,6 +235,7 @@ if (jobs) {
     assert.equal(failed.status, 1);
     assert.match(failed.stderr, /HTTP 401/);
     assert.equal(failed.stdout, '');
+    assert.equal(readFileSync(failCountFile, 'utf8').trim().split('\n').length, 1);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
