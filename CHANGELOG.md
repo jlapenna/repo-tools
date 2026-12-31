@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.6](https://github.com/jlapenna/repo-tools/compare/v5.13.5...v5.13.6) (2026-12-31)
+
+
+### Bug Fixes
+
+* **land-pr:** retire superseded PRs and delegated Work after merge ([#480](https://github.com/jlapenna/repo-tools/issues/480)) ([8134707](https://github.com/jlapenna/repo-tools/commit/813470786bb2639c012f9443316328c7352e940c))
+
 ## [5.13.5](https://github.com/jlapenna/repo-tools/compare/v5.13.4...v5.13.5) (2026-12-31)
 
 
