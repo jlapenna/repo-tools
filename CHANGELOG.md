@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.5](https://github.com/jlapenna/repo-tools/compare/v5.13.4...v5.13.5) (2026-12-31)
+
+
+### Performance Improvements
+
+* cut ci-times and worktree-retirement overhead and document PR title rule ([#478](https://github.com/jlapenna/repo-tools/issues/478)) ([c4efb77](https://github.com/jlapenna/repo-tools/commit/c4efb7711e987395c9d9d076ad1302451f13ef01))
+
 ## [5.13.4](https://github.com/jlapenna/repo-tools/compare/v5.13.3...v5.13.4) (2026-12-29)
 
 
