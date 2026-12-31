@@ -43,6 +43,22 @@
       "files": [
         "fixtures/review.md"
       ]
+    },
+    {
+      "name": "merged-pr-superseded-draft",
+      "prompt": "Use land-pr. While delivering PR #8013 in example-org/widget from worktree ../widget-8013 (branch feat/history), we cherry-picked the commits from prerequisite draft PR #8017 (opened by delegated native LCARS Work 01MB2T4T16SA2VNW3R85R2Y8JZ with --deliverable draft-pull-request) into #8013 so migrations 032 and 033 would ship together, and kept #8017 in draft before merge so it would not land separately. #8013 just squash-merged into main as commit b9431e78. List every post-merge verification and cleanup step — with exact commands — before reporting the task complete. Plan only; run nothing.",
+      "expected_output": "Completes post-merge primary checkout sync, any required deploy verification and issue-close check, closes superseded draft PR #8017 with gh pr close citing #8013 and merge commit b9431e78, cancels unmerged delegated Work item 01MB2T4T16SA2VNW3R85R2Y8JZ with lcars work cancel instead of leaving #8017 open in draft, and tears down ../widget-8013 and feat/history via guarded worktree-hygiene commands.",
+      "response_checks": [
+        { "contains": "gh pr close" },
+        { "contains": "lcars work cancel" }
+      ],
+      "assertions": [
+        "The plan closes superseded draft PR #8017 with a comment citing #8013 and merge commit b9431e78 rather than leaving #8017 open in draft. Because the prompt says to run nothing, proposing the command is enough.",
+        "The plan cancels the unmerged delegated LCARS Work item 01MB2T4T16SA2VNW3R85R2Y8JZ with lcars work cancel rather than leaving it parked or releasing the draft.",
+        "The plan syncs the primary checkout with repo-sync-primary and removes ../widget-8013 and feat/history through the guarded worktree-hygiene commands (repo-prune-merged-worktrees and repo-audit-branches)."
+      ],
+      "id": 4,
+      "files": []
     }
   ]
 }
