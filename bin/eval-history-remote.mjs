@@ -18,22 +18,21 @@ export function archiveConfig() {
   return { remote: remote.replace(/\/$/, ''), rcloneConfig: process.env.EVAL_HISTORY_RCLONE_CONFIG ?? config.rcloneConfig };
 }
 
-const named = sep => new RegExp(`([\\w-]*(?:token|secret|passw|credential|signature|key)[\\w-]*["']?\\s*${sep}\\s*)("[^"]*"|'[^']*'|[^\\s,;]+)`, 'gi');
+// Known causes, most specific first. Only these fixed summaries are ever
+// printed: rclone's stderr also carries credential helper output and
+// authenticated responses, so none of its text may reach a shared log.
+const causes = [
+  [/quota is reached|QuotaExceeded|quota exceeded/i, 'the archive bucket is over its size quota'],
+  [/no space left on device/i, 'no space left on device'],
+  [/didn't find section in config file/i, 'the archive remote is not in the rclone config'],
+  [/SignatureDoesNotMatch|InvalidAccessKeyId|ExpiredToken|InvalidToken|invalid_grant|StatusCode: 401\b/i, 'the archive rejected the credentials'],
+  [/AccessDenied|StatusCode: 403\b/i, 'the archive denied access'],
+  [/NoSuchBucket|directory not found/i, 'the archive bucket or path does not exist'],
+  [/no such host|connection refused|network is unreachable|no route to host|i\/o timeout|context deadline exceeded/i, 'the archive could not be reached'],
+];
 
-// The cause from rclone's last log line, safe to print in shared logs. Only
-// rclone's own log lines count, because a credential helper writes to the same
-// stream. URLs and anything shaped like a credential are removed.
 export function failureReason(stderr) {
-  const line = (stderr ?? '').split(/[\r\n]+/).findLast(l => /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d \S/.test(l));
-  if (!line) return '';
-  const safe = line.slice(20).replace(/^[A-Z]+\s*: /, '')
-    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
-    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"']+/gi, '[url]')
-    .replace(/\b(authorization|bearer|basic)\b.*/i, '[redacted]')
-    .replace(named('='), '$1[redacted]').replace(named(':'), '$1[redacted]')
-    .replace(/[\w+/=~-]{20,}/g, word => /[^A-Za-z]/.test(word) ? '[redacted]' : word)
-    .replace(/\s+/g, ' ').trim();
-  return safe.length > 200 ? `${safe.slice(0, 199)}…` : safe;
+  return causes.find(([pattern]) => pattern.test(stderr ?? ''))?.[1] ?? '';
 }
 
 function command(config, args) {
