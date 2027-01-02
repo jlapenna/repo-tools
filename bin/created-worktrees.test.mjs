@@ -554,3 +554,43 @@ test('blobless partial clones archive idle ORIG_HEAD without false closure refus
   const r=run('bash',[join(here,'prune-merged-worktrees.sh'),'--repo',primary,'--retire-created-hours','72','--delete',wt]);
   assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/PARKED/);assert.equal(existsSync(wt),false);
 });
+
+test('conflicting cherry-pick started during apply-phase landing lookup retains expired squash-merged checkout',t=>{
+  const f=fixture(t);
+  writeFileSync(join(f.path,'mixed'),'ours\n');
+  f.git('-C',f.path,'commit','-qam','ours');
+  const head=f.git('-C',f.path,'rev-parse','HEAD');
+  // Prepare a conflicting commit on a side branch before squashing feature onto main.
+  f.git('checkout','-qb','conflict-side','main');
+  writeFileSync(join(f.primary,'mixed'),'theirs\n');
+  f.git('commit','-qam','theirs');
+  const conflicting=f.git('rev-parse','HEAD');
+  f.git('checkout','-q','main');
+  f.git('merge','--squash',head);
+  f.git('commit','-qm','squash feature');
+  const squash=f.git('rev-parse','HEAD');
+  const counter=join(f.root,'commit-pr-calls');
+  writeFileSync(join(f.root,'bin','gh'),`#!/bin/sh
+case "$4" in
+  */commits/*)
+    n=0
+    [ -f '${counter}' ] && n=$(cat '${counter}')
+    n=$((n + 1))
+    printf '%s\\n' "$n" > '${counter}'
+    if [ "$n" -eq 2 ]; then
+      git -C '${f.path}' -c user.name=Test -c user.email=test@example.invalid cherry-pick '${conflicting}' >/dev/null 2>&1 || true
+    fi
+    printf '[[{"state":"closed","head":{"sha":"%s"},"merged_at":"2026-08-25T00:00:00Z","merge_commit_sha":"%s"}]]\\n' '${head}' '${squash}'
+    ;;
+  *) printf '[[]]\\n' ;;
+esac
+`,{mode:0o700});
+  const admin=f.git('-C',f.path,'rev-parse','--absolute-git-dir');
+  const r=f.prune('--delete');
+  assert.equal(r.status,1,r.stderr+r.stdout);
+  assert.match(r.stdout,/KEEP.*unverified:plan-changed/);
+  assert.equal(existsSync(f.path),true);
+  assert.equal(existsSync(join(admin,'CHERRY_PICK_HEAD')),true);
+  assert.equal(f.git('-C',f.path,'rev-parse','HEAD'),head);
+  assert.deepEqual(f.archives(),[]);
+});

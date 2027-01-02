@@ -88,9 +88,12 @@ done <<<"$RECORDS"
 if [ -z "$BASE" ]; then
   if resolved=$(git -C "$PRIMARY" rev-parse -q --verify 'origin/main^{commit}' 2>/dev/null); then
     BASE=$resolved
+  elif git -C "$PRIMARY" rev-parse -q --verify origin/main >/dev/null 2>&1; then
+    echo "unknown base ref: origin/main" >&2; exit 1
   elif resolved=$(git -C "$PRIMARY" rev-parse -q --verify 'main^{commit}' 2>/dev/null); then
     BASE=$resolved
-  elif [[ $PARK_INACTIVE != true && $CREATED_HOURS == 0 ]]; then
+  elif [[ $PARK_INACTIVE != true && $CREATED_HOURS == 0 ]] ||
+    git -C "$PRIMARY" rev-parse -q --verify main >/dev/null 2>&1; then
     echo "unknown base ref: main" >&2; exit 1
   fi
 else
@@ -137,15 +140,17 @@ worktree_evidence() {
   WORKTREE_CREATED_ELIGIBLE=false
   if [[ $CREATED_HOURS != 0 ]]; then
     [[ $skip_occ != true ]] || extra=(--skip-occupancy)
+    local landed=""
+    landed=$(landed_evidence "$1" "$2" 2>/dev/null) || landed=""
     if reason=$(python3 "$here/created-worktree.py" eligible "$3" "$CREATED_HOURS" "${extra[@]}" 2>&1); then
       WORKTREE_CREATED_ELIGIBLE=true
-      if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then WORKTREE_EVIDENCE_REASON=$landed; else WORKTREE_EVIDENCE_REASON=$reason; fi
+      if [[ -n $landed ]]; then WORKTREE_EVIDENCE_REASON=$landed; else WORKTREE_EVIDENCE_REASON=$reason; fi
       return 0
     fi
     # A clean, verified-landed checkout with no active Git operation has no
     # uncommitted edits or autostash state to lose, so creation-age or orphaned
     # REBASE_HEAD refusals need not hold it back.
-    if landed=$(landed_evidence "$1" "$2" 2>/dev/null) &&
+    if [[ -n $landed ]] &&
       [ "$(dirty_count "$3")" -eq 0 ] &&
       ! has_active_git_operation "$3"; then
       WORKTREE_EVIDENCE_REASON=$landed; return 0
@@ -330,6 +335,8 @@ for i in $order; do
     fi
     if ! current_reason=$(landed_evidence "$b" "$h" 2>/dev/null); then
       current_reason=$r
+    elif [[ $(git -C "$p" rev-parse HEAD 2>/dev/null || true) != "$h" ]]; then
+      emit KEEP "$p" "$b" 'unverified:plan-changed'; continue
     fi
   elif { needs_prs && ! cleanup_load_prs "$PRIMARY"; } ||
     ! worktree_evidence "$b" "$h" "$p" ||
@@ -370,12 +377,18 @@ for i in $order; do
     if [[ $nested_inside == true ]]; then
       emit KEEP "$p" "$b" 'nested-worktree-inside'; continue
     fi
-    # Only discard leftover edits when creation-age eligibility passed (or in
-    # non-creation-age archiving modes). Clean landed shortcuts use $REMOVER so
-    # any edit appearing after audit still aborts removal.
-    if [[ $CREATED_HOURS == 0 || $WORKTREE_CREATED_ELIGIBLE == true ]] ||
-      { [[ $r == parkable:created-age ]] && python3 "$here/created-worktree.py" eligible "$p" "$CREATED_HOURS" >/dev/null 2>&1; }; then
+    # Only discard leftover edits when creation-age eligibility passed after
+    # landing verification (or in non-creation-age archiving modes). Clean
+    # landed shortcuts use $REMOVER so any edit appearing after audit still
+    # aborts removal.
+    if [[ $CREATED_HOURS == 0 || $WORKTREE_CREATED_ELIGIBLE == true ]]; then
       remover="$here/remove-landed-worktree.sh"
+    elif [[ $r == parkable:created-age ]]; then
+      if python3 "$here/created-worktree.py" eligible "$p" "$CREATED_HOURS" >/dev/null 2>&1; then
+        remover="$here/remove-landed-worktree.sh"
+      elif has_active_git_operation "$p"; then
+        emit KEEP "$p" "$b" 'unverified:plan-changed'; continue
+      fi
     fi
   fi
   hook_status=0
