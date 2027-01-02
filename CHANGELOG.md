@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.7](https://github.com/jlapenna/repo-tools/compare/v5.13.6...v5.13.7) (2027-01-02)
+
+
+### Bug Fixes
+
+* **skills:** correct audited guidance, harden evals and explain archive failures ([#482](https://github.com/jlapenna/repo-tools/issues/482)) ([677d3cd](https://github.com/jlapenna/repo-tools/commit/677d3cd83c9ee20c0c28ecc2d705329d86d54be6))
+
 ## [5.13.6](https://github.com/jlapenna/repo-tools/compare/v5.13.5...v5.13.6) (2026-12-31)
 
 
