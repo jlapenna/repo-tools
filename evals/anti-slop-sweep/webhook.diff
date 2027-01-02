@@ -1,0 +1,42 @@
+diff --git a/webhook.py b/webhook.py
+--- a/webhook.py
++++ b/webhook.py
+@@ -12,8 +12,33 @@ PROVIDER_LIMIT = 1_048_576
+ 
+ def handle(request, store, clock):
+-    store.save(json.loads(request.body))
++    # Compare before parsing: the signature covers the raw bytes, and
++    # re-serialized JSON does not match them.
++    if not hmac.compare_digest(sign(request.body), request.headers.get("X-Signature", "")):
++        return Response(401)
++    try:
++        event = json.loads(request.body)
++    except ValueError:
++        # 200 on purpose: the provider redelivers any other status for 3 days.
++        metrics.bad_payload.inc()
++        return Response(200)
++    # store.save() checks the id too, but replay.py calls handle() with a
++    # store that does not.
++    if not isinstance(event, dict) or not isinstance(event.get("id"), str):
++        metrics.bad_payload.inc()
++        return Response(200)
++    store.save(event)
++    return Response(200)
++
++
++def redeliver(client, event, clock):
++    response = client.post(event)
++    if response.status == 429:
++        # The provider bans clients that retry sooner than it asked.
++        clock.sleep(int(response.headers["Retry-After"]))
++        response = client.post(event)
++    return response
+diff --git a/test_webhook.py b/test_webhook.py
+--- a/test_webhook.py
++++ b/test_webhook.py
+@@ -40,3 +40,9 @@ def test_saves_event():
++def test_redeliver_waits_as_asked():
++    clock = FakeClock()
++    client = FakeClient([Reply(429, {"Retry-After": "30"}), Reply(200)])
++    assert redeliver(client, EVENT, clock).status == 200
++    assert clock.slept == [30]

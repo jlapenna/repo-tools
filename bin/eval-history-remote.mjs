@@ -18,13 +18,32 @@ export function archiveConfig() {
   return { remote: remote.replace(/\/$/, ''), rcloneConfig: process.env.EVAL_HISTORY_RCLONE_CONFIG ?? config.rcloneConfig };
 }
 
+const named = sep => new RegExp(`([\\w-]*(?:token|secret|passw|credential|signature|key)[\\w-]*["']?\\s*${sep}\\s*)("[^"]*"|'[^']*'|[^\\s,;]+)`, 'gi');
+
+// The cause from rclone's last log line, safe to print in shared logs. Only
+// rclone's own log lines count, because a credential helper writes to the same
+// stream. URLs and anything shaped like a credential are removed.
+export function failureReason(stderr) {
+  const line = (stderr ?? '').split(/[\r\n]+/).findLast(l => /^\d{4}\/\d\d\/\d\d \d\d:\d\d:\d\d \S/.test(l));
+  if (!line) return '';
+  const safe = line.slice(20).replace(/^[A-Z]+\s*: /, '')
+    .replace(/\x1b\[[0-9;]*[A-Za-z]/g, '').replace(/[\x00-\x1f\x7f-\x9f\u2028\u2029]/g, ' ')
+    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"']+/gi, '[url]')
+    .replace(/\b(authorization|bearer|basic)\b.*/i, '[redacted]')
+    .replace(named('='), '$1[redacted]').replace(named(':'), '$1[redacted]')
+    .replace(/[\w+/=~-]{20,}/g, word => /[^A-Za-z]/.test(word) ? '[redacted]' : word)
+    .replace(/\s+/g, ' ').trim();
+  return safe.length > 200 ? `${safe.slice(0, 199)}…` : safe;
+}
+
 function command(config, args) {
   const flags = ['--retries', '1', '--low-level-retries', '1', '--contimeout', '10s', '--timeout', '2m', '--log-level', 'ERROR'];
   if (config.rcloneConfig) flags.push('--config', config.rcloneConfig);
   const r = spawnSync('rclone', [...args, ...flags], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 180000 });
-  // Do not relay provider diagnostics: credential helpers and authenticated
-  // responses can include private material. Preserve the native exit code.
-  if (r.error || r.status !== 0) throw Error(`Shared evaluation archive ${args[0]} failed (rclone ${r.error?.code ?? r.status}); local evidence is preserved`);
+  if (r.error || r.status !== 0) {
+    const reason = failureReason(r.stderr);
+    throw Error(`Shared evaluation archive ${args[0]} failed (rclone ${r.error?.code ?? r.status}${reason && `: ${reason}`}); local evidence is preserved`);
+  }
   return r.stdout;
 }
 

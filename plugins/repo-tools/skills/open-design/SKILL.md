@@ -13,7 +13,8 @@ mutating shared primary checkouts or colliding with interactive user sessions.
 1. **Do not bypass OpenDesign.** When iterating on an OpenDesign-owned design
    system, specimen, or mockup, drive OpenDesign rather than hand-editing its
    mockups around it, unless the user explicitly asks for a manual or code-only
-   edit.
+   edit. A failed run, an unstable daemon or a small change is not such a
+   request, so do not offer a hand edit as the fallback.
 2. **Design systems live as projects.** Repositories keep their design systems
    as OpenDesign **projects** under `design/` so files stay in git, not as
    registered `od://design-systems/...` entries. Always pass `project`
@@ -56,6 +57,9 @@ temporary scratch project:
    ```
 
    Record the returned `project.id`.
+   - A 403 about the desktop import token or a 503 `DESKTOP_AUTH_PENDING` means
+     the desktop app gates this daemon. Use a headless daemon or ask the user to
+     import the folder in the app; do not work around the token.
    - **Never** call `POST /api/projects/:id/working-dir` on an existing shared
      project — that repoints the shared project away from the primary checkout
      for everyone else.

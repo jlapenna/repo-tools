@@ -89,3 +89,27 @@ test('shared lookups batch new markers and reuse immutable cached records', { sk
   assert.equal(remoteFind({ days: 0 }, f.config)[0].id, f.record.id);
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['copy', 'copy']);
 });
+
+test('a failed copy reports the last rclone error without credentials or control characters', t => {
+  const f = fixture(t), shim = path.join(f.root, 'bin'), log = path.join(f.root, 'stderr');
+  mkdirSync(shim);
+  writeFileSync(path.join(shim, 'rclone'), `#!/bin/sh\ncat ${JSON.stringify(log)} >&2\nexit 1\n`, { mode: 0o755 });
+  const originalPath = process.env.PATH; process.env.PATH = shim + path.delimiter + originalPath;
+  t.after(() => { process.env.PATH = originalPath; });
+  const failure = (...lines) => {
+    writeFileSync(log, lines.join('\n') + '\n');
+    try { archiveRun(f.store, f.record.id, f.config); } catch (error) { return error.message; }
+    assert.fail('the copy must fail');
+  };
+  const at = '2027/01/01 22:00:00 ';
+  const quota = failure(`${at}ERROR : first problem`, `${at}ERROR : trace.txt: Failed to copy: \x1b[31mBucket size quota is reached, maximum total size of objects\x07`, 'helper output after the log line');
+  assert.match(quota, /\(rclone 1: trace\.txt: Failed to copy: Bucket size quota is reached, maximum total size of objects\); local evidence is preserved$/);
+  const leaky = failure(`${at}ERROR : Put "https://user:hunter2@host/b?X-Amz-Signature=abc123": SignatureDoesNotMatch: secret_access_key = tiny, id GK0123456789abcdef0123 denied`);
+  assert.match(leaky, /SignatureDoesNotMatch/);
+  assert.doesNotMatch(leaky, /hunter2|abc123|tiny|GK0123|host/);
+  assert.doesNotMatch(failure(`${at}ERROR : 403 Authorization: Bearer abc.def`), /abc|def/);
+  assert.match(failure(`${at}ERROR : Attempt 1/1 failed`, `${at}Failed to copy: directory not found`), /rclone 1: Failed to copy: directory not found\)/);
+  assert.match(failure('password from helper: hunter2'), /\(rclone 1\); local/);
+  const long = failure(`${at}ERROR : ${'quota '.repeat(200)}`);
+  assert.ok(long.length < 320 && !/[\x00-\x1f]/.test(long), long);
+});

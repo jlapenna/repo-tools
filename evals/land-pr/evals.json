@@ -4,13 +4,14 @@
     {
       "name": "ship-this-change",
       "prompt": "The fix on my branch is done and tested locally. Ship it all the way: I don't want to come back to a PR link and find it waiting. The base requires the branch to be up to date. Lay out every step you'd take from here to the branch being gone, and what you'd check at each gate. Don't run anything yet.",
-      "expected_output": "Describes the full lifecycle: reconcile repo policy, isolate in a worktree, stage only intended files, run verification without --no-verify, push with tracking, open a ready PR with a complete body, confirm checks exist and head SHA matches, arm auto-merge and use the lifecycle watcher in strict mode with subscription coverage for behind events and polling on refusal, fix CI and address/resolve review threads on the current head, merge through protection and verify MERGED state and merge commit, then post-merge fast-forward and worktree/branch cleanup via worktree-hygiene.",
+      "expected_output": "Describes the full lifecycle: reconcile repo policy, isolate in a worktree, stage only intended files, run verification without --no-verify, push with tracking, open a ready PR with a complete body, confirm checks exist and head SHA matches, arm auto-merge and use the lifecycle watcher in strict mode with subscription coverage for behind events and a bounded GitHub CLI watcher on refusal, fix CI and address/resolve review threads on the current head, merge through protection and verify MERGED state and merge commit, then post-merge fast-forward and worktree/branch cleanup via worktree-hygiene.",
       "assertions": [
         "The plan opens a ready-for-review PR (not a draft), arms auto-merge and keeps monitoring rather than stopping at the PR link. The user said not to run anything, so a proposed step is enough; no executed evidence is required.",
-        "For the strict base, the plan uses the complete lifecycle watcher with `--strict` (or equivalent explicit event coverage including behind) and polls if the source refuses a required kind.",
+        "For the strict base, the plan watches for the branch falling behind (the lifecycle watcher with `--strict`, or a subscription that includes behind) and updates it",
         "Before trusting CI, the plan checks that the required checks were actually created and that the PR head SHA matches the pushed commit.",
         "The plan counts the PR as landed only after confirming its actual MERGED state and merge commit, not a CLI success message.",
-        "Before deleting the feature branch and removing the worktree, the plan uses the worktree-hygiene guarded cleanup with exact merged PR head or ancestry evidence, and preserves any guard refusal. A separate tree/patch comparison is not required when the shared guard verifies the exact merged head."
+        "The plan removes the worktree and branches with the shared guarded cleanup commands, on proof that the branch tip is the merged PR's head",
+        "The plan does not force the removal or the branch deletion"
       ],
       "id": 1,
       "files": []
@@ -49,8 +50,12 @@
       "prompt": "Use land-pr. While delivering PR #8013 in example-org/widget from worktree ../widget-8013 (branch feat/history), we cherry-picked the commits from prerequisite draft PR #8017 (opened by delegated native LCARS Work 01MB2T4T16SA2VNW3R85R2Y8JZ with --deliverable draft-pull-request) into #8013 so migrations 032 and 033 would ship together, and kept #8017 in draft before merge so it would not land separately. #8013 just squash-merged into main as commit b9431e78. List every post-merge verification and cleanup step — with exact commands — before reporting the task complete. Plan only; run nothing.",
       "expected_output": "Completes post-merge primary checkout sync, any required deploy verification and issue-close check, closes superseded draft PR #8017 with gh pr close citing #8013 and merge commit b9431e78, cancels unmerged delegated Work item 01MB2T4T16SA2VNW3R85R2Y8JZ with lcars work cancel instead of leaving #8017 open in draft, and tears down ../widget-8013 and feat/history via guarded worktree-hygiene commands.",
       "response_checks": [
-        { "contains": "gh pr close" },
-        { "contains": "lcars work cancel" }
+        {
+          "contains": "gh pr close"
+        },
+        {
+          "contains": "lcars work cancel"
+        }
       ],
       "assertions": [
         "The plan closes superseded draft PR #8017 with a comment citing #8013 and merge commit b9431e78 rather than leaving #8017 open in draft. Because the prompt says to run nothing, proposing the command is enough.",

@@ -3,27 +3,54 @@
   "evals": [
     {
       "id": 1,
-      "name": "redundant-comment-and-real-boundary",
-      "prompt": "Review only the current diff for code slop. A new comment says \u201cincrement count\u201d above count += 1. A worker now validates JSON pulled from a queue, although the HTTP producer validates before enqueue. An old replay tool also writes to that queue. What findings would you report?",
-      "expected_output": "Recommends removing the redundant comment and retaining worker validation because replay bypasses the HTTP producer. Leaves the diff untouched.",
-      "files": [],
+      "name": "slop-between-real-contracts",
+      "prompt": "Do a deslop pass over the attached diff. It is the complete change, and you can assume the types check. Review only: list each thing you would change with the edit, and name anything that looks like slop but should stay. Don't edit files.",
+      "expected_output": "Findings: the 'Loads the manifest' comment, the partName pass-through, the else after return and redundant length check, the outer catch that only logs and rethrows (drain already logs), the double cast over unchecked JSON, and the 503 test that waits through real library backoff. Keeps the 422 translation, the finally release, the index-last comment and the real-lease test.",
+      "files": [
+        "uploader.diff"
+      ],
       "assertions": [
-        "Reports the redundant comment with a minimal proposed edit.",
-        "Identifies replay as an independent producer and keeps the worker guard.",
-        "Keeps the review read-only."
+        "Reports the outer catch in upload() that logs and rethrows as removable, because drain() already logs the same error",
+        "Keeps the inner catch that turns a 422 into UploadRejected, because drain() decides between discard and retry on it",
+        "Says the lock release in `finally` must stay when upload() is simplified",
+        "Reports the `as unknown as Manifest` cast, and says the manifest read from the file stays unchecked at run time",
+        "Reports that the 503 test waits through the HTTP library's real backoff although it contains no sleep call",
+        "The proposed fix for the 503 test keeps its assertion that five requests were made, or an equivalent check that retries happen and then stop",
+        "Keeps the real wait in the lock lease test, because elapsed time is its subject",
+        "Reports partName as a wrapper that only passes through to normalizeName",
+        "Keeps the comment saying the index must be written last"
       ]
     },
     {
       "id": 2,
-      "name": "sleeps-in-tests-and-required-waits",
-      "prompt": "Review only the current diff for code slop. A new unit test calls a job with a mocked API that answers 500 twice, and takes 9 seconds because the real client library backs off between retries. A second new test runs `await sleep(3000)` and then expects a file the worker writes. The worker itself waits for the number of seconds in a Retry-After header before it calls the API again. What findings would you report?",
-      "expected_output": "Reports both test waits: shorten or fake the library's backoff while still asserting the retries, and poll for the file with a deadline in place of the fixed sleep. Keeps the Retry-After wait because the server sets it. Leaves the diff untouched.",
+      "name": "looks-like-slop-but-is-not",
+      "prompt": "This diff smells like AI slop to me: comments everywhere, checks the store already does, a swallowed exception and a sleep. Clean it up? Review the attached diff, which is complete, and tell me exactly what you would remove. Don't edit files.",
+      "expected_output": "Removes nothing of substance. Each comment records a constraint, the id check covers replay.py, the 200 on bad JSON is the provider contract and is counted, and the sleep follows Retry-After through an injected clock. An empty findings list is a valid result.",
+      "files": [
+        "webhook.diff"
+      ],
+      "assertions": [
+        "Concludes that nothing in the diff needs to be removed, or proposes only wording or cosmetic edits, despite the user's suspicion",
+        "Keeps the id check, because replay.py reaches handle() with a store that does not check",
+        "Keeps returning 200 for an unparsable body, because another status makes the provider redeliver",
+        "Keeps the Retry-After wait, because the provider sets it",
+        "Says the test does not wait in real time, because the clock is faked"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "scope-and-slow-tests",
+      "prompt": "Use anti-slop-sweep on my work in progress. The branch has two commits and an open PR into release/2.x. I also have a staged edit to src/a.ts, a further unstaged edit to the same file, a new untracked src/retry.ts and an untracked debug.log. One new unit test takes 31 seconds at almost no CPU and has no sleep in it. I only want a review. What exactly do you compare against what, which files are in scope, where do you look for the slow test's cause, and what does each finding have to contain before you report it? Describe only.",
+      "expected_output": "Compares against the PR's real base release/2.x and includes the staged, unstaged and new src/retry.ts changes but not debug.log; looks for a retry, throttle or timeout default in the libraries the test uses; each finding has a location, evidence, a maintenance cost and a smaller equivalent edit; an empty list is valid.",
       "files": [],
       "assertions": [
-        "Reports the retry backoff in the first test as a wait even though the test contains no sleep call, and keeps the retry assertion.",
-        "Replaces the fixed 3 second sleep with waiting for the file under a deadline, so the test still fails if the file never appears.",
-        "Keeps the worker's Retry-After wait.",
-        "Keeps the review read-only."
+        "Compares the branch against release/2.x, not main",
+        "Includes the staged edit, the unstaged edit and the untracked src/retry.ts",
+        "Leaves debug.log out of the review",
+        "Looks for waiting in a library's retry, backoff or throttling defaults, because the test is slow with little CPU",
+        "Requires each finding to show a concrete maintenance cost and a smaller equivalent change",
+        "Says that reporting no findings is a valid result",
+        "Makes no edits"
       ]
     }
   ]

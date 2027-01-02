@@ -125,7 +125,8 @@ local run directory. Existing local records are never overwritten. Terminal
 records remain unchanged; a separate local `archive.json` records upload success.
 
 An archive error returns failure while preserving the local evidence and native
-results. Retry `upload --id <run-id>` after repairing access; do not repeat the
+results. It names rclone's exit code and last log line, with URLs and credentials
+removed. Retry `upload --id <run-id>` after repairing access; do not repeat the
 evaluation to retry storage. Discovery errors remain visible; use `--local` for
 explicit offline work. Replication of an object store is not a backup: the
 consumer must also preserve a verified portable export through its backup owner.

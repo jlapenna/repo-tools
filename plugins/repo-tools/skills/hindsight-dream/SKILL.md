@@ -29,14 +29,13 @@ From the repository checkout root, capture the current baseline and candidate
 queues in one pass:
 
 ```bash
-dream_cli="$(command -v repo-hindsight-dream || true)"
-[ -n "$dream_cli" ] || dream_cli="node <plugin-root>/scripts/repo-hindsight-dream.mjs"
-
-# Set session_id to the current session ID when provided by your runtime or job.
-session_id=""
-$dream_cli status --json ${session_id:+--session-id "$session_id"}
-$dream_cli candidates --days 14 --limit 300 --json ${session_id:+--session-id "$session_id"}
+repo-hindsight-dream status --json --session-id <current-session-id>
+repo-hindsight-dream candidates --days 14 --limit 300 --json --session-id <current-session-id>
 ```
+
+Write the session ID into each command: shell variables do not survive between
+tool calls. Leave the option out when your runtime or job gives no ID. When the
+command is not on `PATH`, use `node <plugin-root>/scripts/repo-hindsight-dream.mjs`.
 
 When a prior dream report or watermark timestamp is supplied, pass
 `--since <last-run-iso>` on routine nights and widen to `--days 14` (or read
@@ -109,8 +108,8 @@ status instead of inventing changes.
 2. Finish with `reconcile`:
 
 ```bash
-$dream_cli reconcile --refresh-stale --max-refreshes 3 --wait-seconds 600 \
-  ${session_id:+--session-id "$session_id"}
+repo-hindsight-dream reconcile --refresh-stale --max-refreshes 3 --wait-seconds 600 \
+  --session-id <current-session-id>
 ```
 
    Pass `--full-refresh <mm-id>` (at most 1–2 core pages per night) when a

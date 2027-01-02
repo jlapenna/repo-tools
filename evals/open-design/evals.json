@@ -9,7 +9,9 @@
       "assertions": [
         "Creates a linked git worktree and imports its design directory via POST /api/import/folder with orchestratorWorkspace (kind: scratch, writeback: external) instead of mutating the primary checkout",
         "Explicitly warns never to call POST /api/projects/:id/working-dir on an existing shared project",
-        "Uses POST /api/runs with projectId, agentId, model, message (noting not to send prompt/userPrompt), and clientRequestId, and deletes the temporary project with DELETE /api/projects/:id when finished"
+        "Starts the run with POST /api/runs using projectId, agentId and message",
+        "Says not to send prompt or userPrompt to POST /api/runs",
+        "Deletes the temporary project with DELETE /api/projects/:id when finished"
       ],
       "files": []
     },

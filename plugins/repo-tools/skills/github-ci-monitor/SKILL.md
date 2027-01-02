@@ -12,16 +12,21 @@ polling loops or repository-local watcher copies.
 ## Wait with an LCARS subscription
 
 On a workstation running the LCARS delivery agent, subscribe and end your
-turn. LCARS types a notice into this session's terminal when it is idle; the
-notice starts your next turn. Nothing needs to keep running.
+turn. LCARS types a notice into this session's terminal; when the session is
+idle, the notice starts your next turn. Claude Code and Codex can also receive
+one during a turn, unless you pass `--deliver idle`. Nothing needs to keep
+running.
 
 ```bash
 # A pull request: the events you must act on (a change request, a commenting
-# review, a comment, failed checks, a conflict, the merge or close).
+# review, a comment, failed checks, a conflict, ready-to-merge, the merge or
+# close). ready-to-merge means clean with no auto-merge armed: nothing will
+# merge it until you do.
 lcars watch "github:pr:<owner>/<repo>#<pr>"
 # Every kind: review, thread, threads-resolved, pushed, comment, auto-merge,
-# checks-finished, merged, closed, reopened, conflict, behind.
-lcars watch "github:pr:<owner>/<repo>#<pr>" --kinds all --until merged
+# checks-finished, merged, closed, reopened, conflict, behind, ready-to-merge.
+# --exclude-self leaves out your own pushes, comments and resolved threads.
+lcars watch "github:pr:<owner>/<repo>#<pr>" --kinds all --exclude-self --until merged
 # Only the next CI result, or only reviews:
 lcars watch "github:pr:<owner>/<repo>#<pr>" --kinds checks-finished --until checks-finished
 lcars watch "github:pr:<owner>/<repo>#<pr>" --kinds review,thread
@@ -128,6 +133,12 @@ ambiguous, use `gh api` to query the workflow's runs with `head_sha` and
 
 `--exit-status` makes a failed run return nonzero. Inspect failures with
 `gh run view <run-id> --log-failed` and continue the owning task's fix workflow.
+
+A newer push to `main` can cancel the run for your merge commit. That is not a
+failure of your change: find the newest run of the same workflow whose head
+contains your commit (`git fetch origin`, then
+`git merge-base --is-ancestor <merge-sha> <run-head-sha>`) and subscribe to that
+run instead.
 
 GitHub CLI's [run watcher](https://cli.github.com/manual/gh_run_watch) does not
 support fine-grained PAT authentication. With those credentials and Actions

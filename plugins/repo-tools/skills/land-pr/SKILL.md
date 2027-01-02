@@ -191,9 +191,15 @@ when interpreting who merged a PR.
    behind it (`lcars work cancel <id>`). LCARS and PR auto-heal do not
    auto-close draft PRs or settle held draft Work when another PR lands the
    same changes; never leave a superseded PR open in draft after merge.
-5. Hand teardown to `worktree-hygiene`. Use its guarded
-   `repo-prune-merged-worktrees` procedure and exact merged-head or ancestry
-   evidence. Preserve foreign live processes, locks, and every guard refusal;
+5. Hand teardown to `worktree-hygiene`, from the primary checkout. Its
+   guard proves the exact merged head before it removes anything:
+
+   ```bash
+   repo-prune-merged-worktrees --repo <primary> --base origin/main --delete <worktree>
+   repo-audit-branches --base origin/main --fetch --branch <merged-head> --delete-remote
+   ```
+
+   Preserve foreign live processes, locks, and every guard refusal;
    report the exact retained path and unblock condition. Finish only the
    task's local and remote branch cleanup through the shared audit command,
    then verify the primary base is synchronized. The merged PR head and merge

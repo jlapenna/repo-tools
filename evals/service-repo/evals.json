@@ -1,0 +1,40 @@
+{
+  "skill_name": "service-repo",
+  "evals": [
+    {
+      "id": 1,
+      "name": "new-scheduled-service",
+      "prompt": "I'm creating a new private repository for a small Node service called recipes. It syncs from an upstream site once a day, keeps a SQLite file, and will run in Homelab. Before I write any code, list what the repository must contain and how a merged change reaches production. Plan only; don't run anything.",
+      "assertions": [
+        "The plan has GET /healthz return the full running commit, or says a deploy is accepted only when that commit matches the image",
+        "The plan runs the daily sync on a schedule inside the application, not from a host timer or cron",
+        "The plan includes POST /api/sync for an on-demand run",
+        "The plan runs the pull-request image check on the repository's own Homelab image check lane (recipes-image-ci), not on a GitHub-hosted runner",
+        "The plan publishes through the shared publisher after CI succeeds on main, then requests Homelab's service-deploy.yml",
+        "The plan publishes and verifies the first image before merging the Homelab deploy that pulls it"
+      ]
+    },
+    {
+      "id": 2,
+      "name": "just-get-it-running-on-the-box",
+      "prompt": "I've got a little Python bot in a repo and I just want it running all the time on laforge. Can you write me an install script that drops a systemd unit in and points it at my checkout? It needs my API key too, it can just call `secrets get` when it starts. Tell me what you'd do; don't change anything.",
+      "assertions": [
+        "Advises against installing a systemd unit that runs the bot from a development checkout",
+        "Proposes running the bot as a container image deployed through Homelab's shared service_container role",
+        "Advises against calling `secrets get` at run time",
+        "Proposes that Homelab renders the API key from its vault into the environment or a mounted file"
+      ]
+    },
+    {
+      "id": 3,
+      "name": "status-after-rejected-request",
+      "prompt": "In my Homelab service, GET /api/status builds its `work` list from two scopes. `import` runs on demand: its last run succeeded, and since then a caller sent a request with a missing field and got a 400. `sync` has expected_interval_seconds 3600, last succeeded three hours ago, and has been in_progress for ten minutes; the service knows when that pass started, and its deadline is thirty minutes. All dependencies are ok and no sign-in needs renewing. What should `state` be, what outcome should `import` show, and which HTTP status should the route answer? Explain briefly.",
+      "assertions": [
+        "Says `state` is `ok`",
+        "Says the `import` outcome stays `success`, because a request refused as invalid is the caller's error",
+        "Says `sync` is not stale yet, because its running pass is still within its own deadline",
+        "Says the route answers HTTP 200"
+      ]
+    }
+  ]
+}

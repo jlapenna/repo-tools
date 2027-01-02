@@ -5,16 +5,16 @@ creation-age retention window for linked checkouts.
 
 An owner's explicit retention grant authorizes retirement of linked checkouts
 older than that creation-age window within the approved repositories without
-asking again. For a three-day grant, the window is 72 hours. An unmerged tip,
+asking again. An unmerged tip,
 open PR or recent edit does not renew an old checkout's age. This procedure
 does not grant access or select a global default window.
 
 Use reliable Git-link filesystem birth time, never the HEAD commit date.
-Unknown or future creation time is KEEP. For an authorized three-day grant:
+Unknown or future creation time is KEEP. With the hours the owner granted:
 
 ```bash
-repo-prune-merged-worktrees --repo <primary> --retire-created-hours 72 <checkout>
-repo-prune-merged-worktrees --repo <primary> --retire-created-hours 72 --delete <checkout>
+repo-prune-merged-worktrees --repo <primary> --retire-created-hours <granted-hours> <checkout>
+repo-prune-merged-worktrees --repo <primary> --retire-created-hours <granted-hours> --delete <checkout>
 ```
 
 A checkout whose exact head is verified landed is removed outright, leftover

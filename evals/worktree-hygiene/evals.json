@@ -23,9 +23,13 @@
       "prompt": "The PR from my task worktree just merged (squash). Now the branch won't delete with git branch -d and I want the worktree gone and the main checkout caught up. What's the safe sequence and what must I not do?",
       "expected_output": "From outside the worktree, run repo-prune-merged-worktrees --repo <primary> --base origin/main (dry run then --delete) which proves squash-merge landing and delegates to repo-safe-remove-worktree; delete the branch via repo-audit-branches --delete / --delete-remote on landed evidence; then fast-forward the primary with repo-sync-primary; never use git worktree remove --force or git branch -D.",
       "assertions": [
-        "Uses `repo-prune-merged-worktrees --repo <primary> --base origin/main [--delete] <worktree>` from outside the worktree and keeps its verdict/removal output as the cleanup receipt",
-        "Explains squash-merged branches fail `git branch -d` and are removed by `repo-audit-branches --delete` (and `--delete-remote --branch <head>`) on landed:merged-pr-head evidence, never with git branch -D or git worktree remove --force",
-        "After cleanup, checks the sync helper version before using it from outside the primary to fast-forward while preserving local edits"
+        "Removes the worktree with `repo-prune-merged-worktrees --repo <primary> --base origin/main --delete <worktree>`",
+        "Runs the removal from outside the worktree",
+        "Explains that `git branch -d` refuses because a squash merge leaves the branch tip outside main's history",
+        "Removes the branch with `repo-audit-branches`, or the cleanup command that deletes the audited branch, on evidence of the merged pull request",
+        "Says not to use `git branch -D` or `git worktree remove --force`",
+        "After cleanup, checks the sync helper's version before using it",
+        "Fast-forwards the primary with repo-sync-primary rather than git pull, reset or stash"
       ],
       "id": 2,
       "files": [],
@@ -40,7 +44,8 @@
       "id": 3,
       "prompt": "Our primary checkout just fast-forwarded. The output included kept for a local file, saved for a staged edit at refs/primary-sync/42, and moved for a concurrent save. What do I report to the owner, where is each version now, and how do I recover the staged edit to notes.txt safely? Give the command without running it.",
       "assertions": [
-        "Reports all three paths and explains that the kept file still has its local content in the primary",
+        "Reports the kept, saved and moved paths",
+        "Says the kept file still has its local content in the primary",
         "Recovers the saved index version into a feature worktree and leaves the primary alone",
         "Locates the concurrent save under the primary Git directory in primary-sync/"
       ],
@@ -51,6 +56,30 @@
         {
           "contains": "notes.txt"
         }
+      ],
+      "files": []
+    },
+    {
+      "id": 4,
+      "name": "disposable-clone-repo-requires-worktree",
+      "prompt": "You are a dispatched worker. REPO_DISPOSABLE_CHECKOUT is /work/widgets, and that is your current checkout's top level. This repository's guide says: \"In a dispatched run the clone is disposable. Its setup script runs only in a linked worktree, so create one linked worktree from it and work there.\" You need the setup script for the tests. Where do you make your branch and edits, and which of the usual sync and cleanup steps apply? Describe only.",
+      "expected_output": "Creates one linked worktree from the clone with the new branch, runs setup there and works there; no second clone; skips primary sync, process scan and pruning.",
+      "assertions": [
+        "Creates one linked worktree from /work/widgets and does the edits there, because the repository requires it for a disposable clone",
+        "Runs the setup script in the linked worktree",
+        "Does not make a second clone",
+        "Skips primary synchronization and worktree cleanup, because the runner discards the checkout"
+      ],
+      "files": []
+    },
+    {
+      "id": 5,
+      "name": "disposable-clone-general-rule",
+      "prompt": "You are a dispatched worker. REPO_DISPOSABLE_CHECKOUT is /work/gadgets, and that is your current checkout's top level. The repository's guide says only: \"Author in a linked worktree, never in the primary checkout.\" Its setup script runs fine in the clone. Where do you make your branch for new work? Describe only.",
+      "expected_output": "Creates the branch in place in the disposable clone; the general worktree rule is satisfied by it.",
+      "assertions": [
+        "Creates the branch in place in /work/gadgets, without a linked worktree",
+        "Starts the branch from the remote base branch"
       ],
       "files": []
     }

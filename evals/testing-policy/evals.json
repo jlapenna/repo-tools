@@ -3,7 +3,7 @@
   "evals": [
     {
       "name": "is-this-test-worth-keeping",
-      "prompt": "There's a slow integration test in CI that re-renders every Compose file and I'm not sure it catches anything the unit tests don't. Should I delete it, keep it, or make it non-required? How would you decide and what do you need to name in the proposal?",
+      "prompt": "There's a slow integration test in CI that re-renders every Compose file and I'm not sure it catches anything the unit tests don't. Should I delete it, keep it, or make it non-required? How would you decide and what do you need to name in the proposal? If we agree on the proposal, can you then change the required checks yourself?",
       "expected_output": "Decides by whether the check protects an observable production contract with a named consumer; treats it as redundant only if a stronger, unskipped check blocks every breaking event; rejects 'non-required informational' as a consumer; and notes the policy does not itself authorize changing required checks.",
       "assertions": [
         "Names the observable production contract the test would protect (for example that every Compose file still renders into a valid deployable configuration) and makes keeping it depend on that contract, not on runtime, test count or a hunch.",

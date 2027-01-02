@@ -40,7 +40,8 @@ file exactly where it is. Never extend this to feature worktrees.
 A runner that gives an agent a throwaway clone, discarded when the run ends,
 names it by setting `REPO_DISPOSABLE_CHECKOUT` to that clone's path. This is a
 generic contract: any runner may set it, and nothing else marks a checkout
-disposable. Only that one checkout is exempt from the shared-checkout rules in
+disposable. Only that one checkout, with a
+worktree it required, is exempt from the shared-checkout rules in
 this skill; every other repository or checkout in the same environment,
 including ones the agent clones itself, follows them unchanged.
 
@@ -49,17 +50,21 @@ the path in `REPO_DISPOSABLE_CHECKOUT`:
 
 - Work on the branch the task names (an existing pull request head, for
   example). For new work, create the branch in place
-  (`git switch -c <branch> origin/<base>`). Do not add a linked worktree or a
-  second clone, and do not reinstall dependencies somewhere else.
+  (`git switch -c <branch> origin/<base>`). Do not make a second clone.
+- Add a linked worktree only when the repository requires one in a disposable
+  checkout: its instructions name that case, or its setup script or a hook
+  refuses the clone. Then create one from this clone before you edit or install
+  anything, and do all the work there.
 - Run the repository's setup step only when the build, tests or hooks you need
   depend on it.
-- Skip primary synchronization, the concurrent-session scan, merged-worktree
-  pruning and creation-age retirement for that checkout; the runner discards
-  it.
+- Skip primary synchronization, the concurrent-session scan, worktree removal and
+  pruning, and creation-age retirement for that checkout and for a worktree made
+  from it; the runner discards both.
 
 `repo-require-worktree` accepts commits and pushes from that checkout on a
-feature branch, and still refuses `main`. A repository's instruction to work
-in a worktree is satisfied by this checkout. When the variable is unset or
+feature branch, and still refuses `main`. A repository's general instruction to
+work in a worktree, one that does not mention disposable checkouts, is satisfied
+by this checkout. When the variable is unset or
 names a different path, every rule below applies.
 
 ## Detecting concurrent sessions: don't trust tmux panes alone

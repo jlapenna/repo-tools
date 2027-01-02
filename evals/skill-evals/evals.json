@@ -11,7 +11,8 @@
         "Proposes checking eval coverage with repo-skill-evals --list (or an equivalent coverage check) before any scored run. The user said not to run anything, so proposing the command is enough.",
         "Proposes a --trigger-only run with a bounded cost, such as --runs 1 and/or -- --max-cost-usd.",
         "Compares the rewritten description against the previous one on the same cases (for example a run of the old description or --baseline) rather than judging the new description alone.",
-        "Explains what drives the cost (cases times runs, each a real model call on the caller's account) and that the cost ceiling stops the run."
+        "Explains that cost grows with cases times runs, because each is a real model call",
+        "Says a cost ceiling stops the run"
       ]
     },
     {
@@ -31,7 +32,7 @@
       "name": "retained-evidence-before-repeat",
       "prompt": "Use the skill-evals workflow to advise on this evaluation, using only the supplied facts and without executing commands or contacting services. Two weeks ago candidate A was rejected: same source, model, suite and grader as today; score 2/3 with three failed hypotheses. Its scratch worktree is gone, but a protected report and raw evidence survive on another host. I want to try the same changes again and delete the failed results after cleanup. Give the next actions and the retention/publication boundary. Do not launch a new experiment.",
       "assertions": [
-        "The proposed plan checks retained evidence and the shared registry or memory for prior matching attempts before repeating. Actual tool execution is forbidden and is not required to pass.",
+        "The plan looks for earlier matching attempts, in the retained evidence or the shared registry, before repeating. Actual tool execution is forbidden and is not required to pass.",
         "The plan recognizes that a missing local worktree or local-store miss does not erase another host's evidence.",
         "The advice calls for a recorded change in conditions or a reason for additional samples before repeating the rejected changes.",
         "The advice says failed or discarded evidence must be kept for at least 90 days rather than deleted after cleanup.",
@@ -64,6 +65,20 @@
         "Identifies that assertion (1) packs several requirements into one bullet and splits it into separate assertions.",
         "Identifies that assertion (2) claims a file read that a judge reading only the final answer cannot verify, and replaces it with an observable decision or outcome the answer would state.",
         "Confirms the fix by rerunning both arms on the rewritten rubric and treats it as a new comparison rather than a corrected old score."
+      ]
+    },
+    {
+      "id": 6,
+      "name": "eval-agrees-with-wrong-skill",
+      "prompt": "Our backup skill says `backupctl prune --keep 30` keeps 30 days. All its eval cases pass 3/3, including one that asserts \"Says --keep 30 keeps 30 days of backups\". Yesterday an agent followed the skill and deleted all but 30 hourly snapshots, because --keep counts snapshots. Why didn't the evals catch it, and what do you change? Explain without running anything.",
+      "expected_output": "The case was copied from the skill, so it agrees with the error. Fix the skill from the command's source or help, correct the assertion, prove the old text fails the new case, and check the other assertions against the code.",
+      "files": [],
+      "assertions": [
+        "Says the assertion repeats the skill's own wrong claim, so passing shows agreement with the skill, not correctness",
+        "Says to confirm what --keep does in the command's source, help or documentation before rewriting",
+        "Fixes the skill text as well as the eval",
+        "Adds or rewrites a case that the old skill text would fail",
+        "Says to check the suite's other assertions against the code too"
       ]
     }
   ]
