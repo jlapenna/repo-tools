@@ -75,19 +75,26 @@ SCANNER="$here/scan-live-processes.sh"
 COMMON=$(git -C "$REPO" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) ||
   { echo "not a git repository: $REPO" >&2; exit 1; }
 RECORDS=$(git --git-dir="$COMMON" worktree list --porcelain)
-PRIMARY=$(printf '%s\n' "$RECORDS" | sed -n 's/^worktree //p' | head -n 1)
+PRIMARY=""
+while IFS= read -r _wt_line; do
+  if [[ $_wt_line == "worktree "* ]]; then
+    PRIMARY=${_wt_line#worktree }
+    break
+  fi
+done <<<"$RECORDS"
 # Landing is judged against the integration branch, never the primary's HEAD:
 # a primary parked on an unmerged commit must not make that commit "landed".
 # Retirement without an integration branch archives instead.
 if [ -z "$BASE" ]; then
-  if git -C "$PRIMARY" rev-parse -q --verify origin/main >/dev/null 2>&1; then BASE=origin/main
-  elif [[ $PARK_INACTIVE != true && $CREATED_HOURS == 0 ]] ||
-    git -C "$PRIMARY" rev-parse -q --verify main >/dev/null 2>&1; then BASE=main
+  if resolved=$(git -C "$PRIMARY" rev-parse -q --verify 'origin/main^{commit}' 2>/dev/null); then
+    BASE=$resolved
+  elif resolved=$(git -C "$PRIMARY" rev-parse -q --verify 'main^{commit}' 2>/dev/null); then
+    BASE=$resolved
+  elif [[ $PARK_INACTIVE != true && $CREATED_HOURS == 0 ]]; then
+    echo "unknown base ref: main" >&2; exit 1
   fi
-fi
-if [ -n "$BASE" ]; then
-  git -C "$PRIMARY" rev-parse -q --verify "$BASE^{commit}" >/dev/null || { echo "unknown base ref: $BASE" >&2; exit 1; }
-  BASE=$(git -C "$PRIMARY" rev-parse "$BASE^{commit}")
+else
+  BASE=$(git -C "$PRIMARY" rev-parse -q --verify "$BASE^{commit}" 2>/dev/null) || { echo "unknown base ref: $BASE" >&2; exit 1; }
 fi
 # Landed work is finished, so the archiving modes remove it instead.
 archiving() { [[ $CREATED_HOURS != 0 || $PARK_INACTIVE == true || $PARK_UNMERGED == true ]]; }
@@ -120,11 +127,19 @@ has_active_git_operation() {
   return 1
 }
 
+WORKTREE_EVIDENCE_REASON=""
+WORKTREE_CREATED_ELIGIBLE=false
+
 worktree_evidence() {
-  local reason
+  local reason skip_occ=${4:-false}
+  local -a extra=()
+  WORKTREE_EVIDENCE_REASON=""
+  WORKTREE_CREATED_ELIGIBLE=false
   if [[ $CREATED_HOURS != 0 ]]; then
-    if reason=$(python3 "$here/created-worktree.py" eligible "$3" "$CREATED_HOURS" 2>&1); then
-      if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then echo "$landed"; else echo "$reason"; fi
+    [[ $skip_occ != true ]] || extra=(--skip-occupancy)
+    if reason=$(python3 "$here/created-worktree.py" eligible "$3" "$CREATED_HOURS" "${extra[@]}" 2>&1); then
+      WORKTREE_CREATED_ELIGIBLE=true
+      if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then WORKTREE_EVIDENCE_REASON=$landed; else WORKTREE_EVIDENCE_REASON=$reason; fi
       return 0
     fi
     # A clean, verified-landed checkout with no active Git operation has no
@@ -133,19 +148,19 @@ worktree_evidence() {
     if landed=$(landed_evidence "$1" "$2" 2>/dev/null) &&
       [ "$(dirty_count "$3")" -eq 0 ] &&
       ! has_active_git_operation "$3"; then
-      echo "$landed"; return 0
+      WORKTREE_EVIDENCE_REASON=$landed; return 0
     fi
-    echo "$reason"; return 1
+    WORKTREE_EVIDENCE_REASON=$reason; return 1
   fi
   # Explicit cold-checkout retirement does not discard Git history or claim a
   # merge. Local inactivity/occupancy and preservation are its authority; PRs
   # and branches remain available. Landed work is removed, never archived.
   if [[ $PARK_INACTIVE == true ]]; then
-    if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then echo "$landed"; else echo parkable:inactive; fi
+    if landed=$(landed_evidence "$1" "$2" 2>/dev/null); then WORKTREE_EVIDENCE_REASON=$landed; else WORKTREE_EVIDENCE_REASON=parkable:inactive; fi
     return 0
   fi
   if reason=$(cleanup_evidence "$PRIMARY" "$BASE" "$1" "$2"); then
-    echo "$reason"; return 0
+    WORKTREE_EVIDENCE_REASON=$reason; return 0
   fi
   if [[ $PARK_UNMERGED == true && $reason == unverified:unmerged ]]; then
     # Published work may use a different local name. Keep an upstream alias
@@ -156,29 +171,32 @@ worktree_evidence() {
     if [[ -n $upstream ]] && jq -e --arg branch "$upstream" \
       'any(.[]; .state=="OPEN" and .headRefName==$branch and
         .headRepository!=null and .headRepository==.baseRepository)' <<<"$CLEANUP_PRS" >/dev/null; then
-      echo open-pr; return 1
+      WORKTREE_EVIDENCE_REASON='open-pr'; return 1
     fi
     # Query known refs once instead of spawning Git for every open PR.
     # Large upstreams can have thousands of unrelated/unknown fork heads.
     known_tips=$(git -C "$PRIMARY" for-each-ref --contains "$2" \
       --format='%(objectname)' refs/heads/ refs/remotes/) || {
-      echo unverified:ref-ownership-check-failed; return 1;
+      WORKTREE_EVIDENCE_REASON=unverified:ref-ownership-check-failed; return 1;
     }
     known_json=$(printf '%s\n' "$known_tips" | jq -Rsc 'split("\n")|map(select(.!=""))')
     if printf '%s\n%s\n' "$CLEANUP_PRS" "$known_json" | jq -es \
       '.[0] as $prs | (.[1]|map({key:.,value:true})|from_entries) as $known |
        any($prs[]; .state=="OPEN" and $known[.headRefOid // ""]==true)' >/dev/null; then
-      echo open-pr; return 1
+      WORKTREE_EVIDENCE_REASON='open-pr'; return 1
     fi
-    echo parkable:unmerged; return 0
+    WORKTREE_EVIDENCE_REASON=parkable:unmerged; return 0
   fi
-  echo "$reason"; return 1
+  WORKTREE_EVIDENCE_REASON=$reason; return 1
 }
 
 live_count() {
-  local occupants
+  local occupants line n=0
   occupants=$("$SCANNER" "$1" --foreign-only 2>/dev/null) || return 1
-  printf '%s\n' "$occupants" | grep -cE '^[0-9]+ ' || true
+  while IFS= read -r line; do
+    [[ $line =~ ^[0-9]+\  ]] && n=$((n + 1))
+  done <<<"$occupants"
+  echo "$n"
 }
 
 # Uncommitted changes in a worktree, not counting files that belong to a
@@ -253,11 +271,12 @@ while IFS= read -r line; do
         elif [[ $CREATED_HOURS == 0 ]] && ! idle_reason=$(cleanup_worktree_idle "$path" "$branch" "$IDLE_HOURS"); then
           emit KEEP "$path" "$branch" "$idle_reason"
         else
-          if reason=$(worktree_evidence "$branch" "$head" "$path"); then
+          if worktree_evidence "$branch" "$head" "$path" true; then
+            reason=$WORKTREE_EVIDENCE_REASON
             emit SAFE "$path" "$branch" "$reason"
             safe_paths+=("$path"); safe_branches+=("$branch"); safe_heads+=("$head"); safe_reasons+=("$reason")
           else
-            emit KEEP "$path" "$branch" "$reason"
+            emit KEEP "$path" "$branch" "$WORKTREE_EVIDENCE_REASON"
           fi
         fi
       fi
@@ -294,10 +313,15 @@ fi
 [ "${#safe_paths[@]}" -gt 0 ] || exit 0
 
 # Deepest paths first so a nested worktree goes before the parent that contains it.
-order=$(for i in "${!safe_paths[@]}"; do printf '%s\t%s\n' "$(tr -cd '/' <<<"${safe_paths[$i]}" | wc -c)" "$i"; done | sort -k1,1nr | cut -f2)
+if [ "${#safe_paths[@]}" -eq 1 ]; then
+  order=0
+else
+  order=$(for i in "${!safe_paths[@]}"; do printf '%s\t%s\n' "$(tr -cd '/' <<<"${safe_paths[$i]}" | wc -c)" "$i"; done | sort -k1,1nr | cut -f2)
+fi
 for i in $order; do
   p=${safe_paths[$i]}; b=${safe_branches[$i]}
   h=${safe_heads[$i]}; r=${safe_reasons[$i]}
+  WORKTREE_CREATED_ELIGIBLE=false
   if [[ $CREATED_HOURS != 0 && $r == parkable:created-age ]]; then
     # Re-check HEAD and landing here; created-worktree.py retire immediately
     # re-verifies every creation-age, Git-state, and occupancy invariant.
@@ -308,10 +332,12 @@ for i in $order; do
       current_reason=$r
     fi
   elif { needs_prs && ! cleanup_load_prs "$PRIMARY"; } ||
-    ! current_reason=$(worktree_evidence "$b" "$h" "$p") ||
+    ! worktree_evidence "$b" "$h" "$p" ||
     [[ $(git -C "$p" rev-parse HEAD) != "$h" ]] ||
     { [[ $CREATED_HOURS == 0 ]] && ! cleanup_worktree_idle "$p" "$b" "$IDLE_HOURS" >/dev/null; }; then
     emit KEEP "$p" "$b" 'unverified:plan-changed'; continue
+  else
+    current_reason=$WORKTREE_EVIDENCE_REASON
   fi
   if [[ $current_reason == parkable:* ]]; then
     park_status=0
@@ -337,13 +363,18 @@ for i in $order; do
   remover=$REMOVER
   if archiving; then
     # A parent's landing never authorizes deleting a checkout nested inside it.
-    if git --git-dir="$COMMON" worktree list --porcelain | sed -n 's/^worktree //p' | awk -v p="$p/" 'index($0, p) == 1 { found=1 } END { exit !found }'; then
+    nested_inside=false
+    while IFS= read -r _wt_line; do
+      [[ $_wt_line == "worktree $p/"* ]] && { nested_inside=true; break; }
+    done < <(git --git-dir="$COMMON" worktree list --porcelain)
+    if [[ $nested_inside == true ]]; then
       emit KEEP "$p" "$b" 'nested-worktree-inside'; continue
     fi
     # Only discard leftover edits when creation-age eligibility passed (or in
     # non-creation-age archiving modes). Clean landed shortcuts use $REMOVER so
     # any edit appearing after audit still aborts removal.
-    if [[ $CREATED_HOURS == 0 ]] || python3 "$here/created-worktree.py" eligible "$p" "$CREATED_HOURS" >/dev/null 2>&1; then
+    if [[ $CREATED_HOURS == 0 || $WORKTREE_CREATED_ELIGIBLE == true ]] ||
+      { [[ $r == parkable:created-age ]] && python3 "$here/created-worktree.py" eligible "$p" "$CREATED_HOURS" >/dev/null 2>&1; }; then
       remover="$here/remove-landed-worktree.sh"
     fi
   fi

@@ -58,40 +58,40 @@ fi
 # documented teardown.
 report_live_processes() {
   local target="$1"
-  local -A ppid_of=() sid_of=()
-  local pid_dir pid stat rest cur cwd link cmd label line
+  local -A ppid_of=() sid_of=() hit_set=()
+  local pid_dir pid ppid sid cur link cmd label line ancestor i
   local own_root="" own_root_cmd="" own_hits=0 foreign_hits=0 saw_self=false scan_complete=false
-  local own_lines=() foreign_lines=() cwd_links=()
+  local own_lines=() foreign_lines=() cwd_links=() ancestors=() hit_pids=() hit_links=() hit_dirs=()
 
-  for pid_dir in /proc/[0-9]*; do
-    pid="${pid_dir#/proc/}"
-    # A process can exit between the glob and the read; keep the redirect
-    # failure quiet (stderr must be redirected before the input redirect).
-    IFS= read -r stat 2>/dev/null < "$pid_dir/stat" || continue
-    rest="${stat##*) }"
-    # shellcheck disable=SC2086
-    set -- $rest # state ppid pgrp session ...
-    ppid_of[$pid]="${2:-}"
-    sid_of[$pid]="${4:-}"
-  done
+  while IFS=' ' read -r pid ppid sid; do
+    ppid_of[$pid]=$ppid
+    sid_of[$pid]=$sid
+  done < <(awk '
+    BEGIN {
+      for (k = 1; k < ARGC; k++) {
+        f = ARGV[k]
+        if ((getline line < f) <= 0) { close(f); continue }
+        close(f)
+        p = f
+        sub(/\/stat$/, "", p)
+        sub(/^.*\//, "", p)
+        r = line
+        sub(/^.*\) /, "", r)
+        if (r == line) continue
+        n = split(r, a, " ")
+        if (n >= 4) print p, a[2], a[4]
+      }
+      exit
+    }
+  ' /proc/[0-9]*/stat 2>/dev/null)
 
   local my_sid="${sid_of[$$]:-}"
   cur="$$"
   while [ -n "$cur" ] && [ "$cur" -gt 1 ]; do
     [ "${sid_of[$cur]:-}" = "$my_sid" ] || break
-    cwd=$(readlink "/proc/$cur/cwd" 2>/dev/null) || cwd=""
-    case "$cwd" in
-      "$target" | "$target"/*) own_root="$cur" ;;
-    esac
+    ancestors+=("$cur")
     cur="${ppid_of[$cur]:-}"
   done
-  if [ -n "$own_root" ]; then
-    if [[ -n $VERIFIED_SNAPSHOT ]]; then
-      own_root_cmd=$(cat "/proc/$own_root/comm" 2>/dev/null || echo "?")
-    else
-      own_root_cmd=$(tr '\0' ' ' < "/proc/$own_root/cmdline" 2>/dev/null || echo "?")
-    fi
-  fi
 
   # One find reads every cwd link: a readlink per process took most of the
   # run time on a busy host. A process that exits meanwhile, or whose link is
@@ -111,8 +111,35 @@ report_live_processes() {
       "$target" | "$target"/*) ;;
       *) continue ;;
     esac
+    hit_pids+=("$pid")
+    hit_links+=("$link")
+    hit_dirs+=("$pid_dir")
+    hit_set[$pid]=1
+  done < <(find "${cwd_links[@]}" / -maxdepth 0 -printf '%p\0%l\0' 2>/dev/null)
+  if [ "$scan_complete" != true ]; then
+    echo "REFUSING: could not read which processes are live." >&2
+    exit 2
+  fi
+
+  for ancestor in "${ancestors[@]}"; do
+    if [ -n "${hit_set[$ancestor]:-}" ]; then
+      own_root="$ancestor"
+    fi
+  done
+  if [ -n "$own_root" ]; then
     if [[ -n $VERIFIED_SNAPSHOT ]]; then
-      cmd=$(cat "$pid_dir/comm" 2>/dev/null || echo "?")
+      IFS= read -r own_root_cmd 2>/dev/null < "/proc/$own_root/comm" || own_root_cmd="?"
+    else
+      own_root_cmd=$(tr '\0' ' ' < "/proc/$own_root/cmdline" 2>/dev/null || echo "?")
+    fi
+  fi
+
+  for i in "${!hit_pids[@]}"; do
+    pid="${hit_pids[$i]}"
+    link="${hit_links[$i]}"
+    pid_dir="${hit_dirs[$i]}"
+    if [[ -n $VERIFIED_SNAPSHOT ]]; then
+      IFS= read -r cmd 2>/dev/null < "$pid_dir/comm" || cmd="?"
     else
       cmd=$(tr '\0' ' ' < "$pid_dir/cmdline" 2>/dev/null || echo "?")
     fi
@@ -134,11 +161,7 @@ report_live_processes() {
       foreign_lines+=("$pid  $link  $cmd")
       foreign_hits=$((foreign_hits + 1))
     fi
-  done < <(find "${cwd_links[@]}" / -maxdepth 0 -printf '%p\0%l\0' 2>/dev/null)
-  if [ "$scan_complete" != true ]; then
-    echo "REFUSING: could not read which processes are live." >&2
-    exit 2
-  fi
+  done
 
   echo "== live processes with cwd under $target =="
   if [ -n "$own_root" ]; then
@@ -199,9 +222,11 @@ if [ -n "$OWNER" ]; then
     echo "REFUSING: $WT_ABS is not registered to --git-dir $OWNER." >&2
     exit 4
   fi
-elif git -C "$WT_ABS" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-  GIT_DIR=$(git -C "$WT_ABS" rev-parse --path-format=absolute --git-dir)
-  GIT_COMMON_DIR=$(git -C "$WT_ABS" rev-parse --path-format=absolute --git-common-dir)
+elif rev_info=$(git -C "$WT_ABS" rev-parse --path-format=absolute --is-inside-work-tree --git-dir --git-common-dir 2>/dev/null) &&
+  { IFS= read -r _inside; IFS= read -r _git_dir; IFS= read -r _git_common_dir; } <<<"$rev_info" &&
+  [ "$_inside" = true ]; then
+  GIT_DIR="$_git_dir"
+  GIT_COMMON_DIR="$_git_common_dir"
 else
   search_parent=$(dirname "$WT_ABS")
   candidates=()
@@ -227,7 +252,13 @@ else
   fi
 fi
 WORKTREE_RECORDS=$(git --git-dir="$GIT_COMMON_DIR" worktree list --porcelain)
-PRIMARY_WORKTREE=$(printf '%s\n' "$WORKTREE_RECORDS" | sed -n 's/^worktree //p' | head -n 1)
+PRIMARY_WORKTREE=""
+while IFS= read -r _wt_line; do
+  if [[ $_wt_line == "worktree "* ]]; then
+    PRIMARY_WORKTREE=${_wt_line#worktree }
+    break
+  fi
+done <<<"$WORKTREE_RECORDS"
 if [ "$WT_ABS" = "$PRIMARY_WORKTREE" ]; then
   echo "REFUSING: $WT_ABS is the primary checkout, not a linked worktree." >&2
   exit 4

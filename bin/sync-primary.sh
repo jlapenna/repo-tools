@@ -126,9 +126,11 @@ done
 command -v git >/dev/null 2>&1 || die 'git is required'
 # A hook runs with its own repository in GIT_DIR and GIT_WORK_TREE, which
 # would override the checkout named here. Scratch overrides are set per call.
-while IFS= read -r git_env_var; do
-  unset "$git_env_var"
-done < <(git rev-parse --local-env-vars)
+if [[ -n ${!GIT_*} ]]; then
+  while IFS= read -r git_env_var; do
+    unset "$git_env_var"
+  done < <(git rev-parse --local-env-vars)
+fi
 command -v flock >/dev/null 2>&1 || die 'flock is required'
 git -C "$target_checkout" rev-parse --is-inside-work-tree >/dev/null 2>&1 ||
   die "not inside a Git work tree: $target_checkout"
@@ -168,12 +170,16 @@ g() {
   git -C "$primary" "$@" 9>&-
 }
 
-git_dir=$(g rev-parse --path-format=absolute --git-dir 2>/dev/null || true)
-common_dir=$(g rev-parse --path-format=absolute --git-common-dir 2>/dev/null || true)
+git_dir=
+common_dir=
+is_bare=
+if rev_info=$(g rev-parse --path-format=absolute --git-dir --git-common-dir --is-bare-repository 2>/dev/null); then
+  { IFS= read -r git_dir; IFS= read -r common_dir; IFS= read -r is_bare; } <<<"$rev_info"
+fi
 if [[ -z $git_dir || -z $common_dir || $(realpath -m -- "$git_dir") != $(realpath -m -- "$common_dir") ]]; then
   finish SKIPPED 'not a primary checkout'
 fi
-[[ $(g rev-parse --is-bare-repository 2>/dev/null) == false ]] || finish SKIPPED 'bare repository'
+[[ $is_bare == false ]] || finish SKIPPED 'bare repository'
 git_dir=$(realpath -m -- "$git_dir")
 
 if ((!dry_run)); then
@@ -183,12 +189,34 @@ fi
 
 # Read which branch is checked out and what it tracks.
 read_branch() {
-  branch=$(g symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+  local rev_out head_sym key val
+  branch=
+  upstream=
+  remote=
+  merge_ref=
+  if rev_out=$(g rev-parse --symbolic-full-name HEAD --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null); then
+    { IFS= read -r head_sym; IFS= read -r upstream; } <<<"$rev_out"
+    if [[ $head_sym == refs/heads/* ]]; then
+      branch=${head_sym#refs/heads/}
+    fi
+  else
+    branch=$(g symbolic-ref --quiet --short HEAD 2>/dev/null || true)
+    [[ -n $branch ]] || finish SKIPPED 'detached HEAD'
+    upstream=$(g rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
+  fi
   [[ -n $branch ]] || finish SKIPPED 'detached HEAD'
-  upstream=$(g rev-parse --abbrev-ref --symbolic-full-name '@{upstream}' 2>/dev/null || true)
-  remote=$(g config --get "branch.$branch.remote" 2>/dev/null || true)
-  merge_ref=$(g config --get "branch.$branch.merge" 2>/dev/null || true)
-  if [[ -z $upstream || -z $remote || $remote == . || -z $merge_ref ]]; then
+  [[ -n $upstream ]] || finish SKIPPED 'current branch has no remote upstream'
+  while IFS= read -r -d '' entry; do
+    [[ $entry == *$'\n'* ]] || continue
+    key=${entry%%$'\n'*}
+    val=${entry#*$'\n'}
+    if [[ $key == "branch.$branch.remote" ]]; then
+      remote=$val
+    elif [[ $key == "branch.$branch.merge" ]]; then
+      merge_ref=$val
+    fi
+  done < <(g config --null --list 2>/dev/null)
+  if [[ -z $remote || $remote == . || -z $merge_ref ]]; then
     finish SKIPPED 'current branch has no remote upstream'
   fi
   # The base branch is origin's. A branch that follows another remote, such
@@ -221,11 +249,20 @@ fi
 
 # Pin both ends. Every later step uses these commits, and the fast-forward
 # only runs while the checkout is still on this branch at this commit.
-base=$(g rev-parse --quiet --verify 'HEAD^{commit}' 2>/dev/null || true)
-target=$(g rev-parse --quiet --verify '@{upstream}^{commit}' 2>/dev/null || true)
+base=
+target=
+if rev_ends=$(g rev-parse --quiet 'HEAD^{commit}' '@{upstream}^{commit}' 2>/dev/null); then
+  { IFS= read -r base; IFS= read -r target; } <<<"$rev_ends"
+fi
 [[ -n $base && -n $target ]] || finish FAILED 'could not resolve HEAD and its upstream'
+at_branch_commit() {
+  local want_commit=$1 rev_head head_oid head_sym
+  rev_head=$(g rev-parse HEAD --symbolic-full-name HEAD 2>/dev/null) || return 1
+  { IFS= read -r head_oid; IFS= read -r head_sym; } <<<"$rev_head"
+  [[ $head_sym == "refs/heads/$branch" && $head_oid == "$want_commit" ]]
+}
 unchanged() {
-  [[ $(g symbolic-ref --quiet --short HEAD 2>/dev/null) == "$branch" && $(g rev-parse --quiet --verify HEAD 2>/dev/null) == "$base" ]]
+  at_branch_commit "$base"
 }
 
 counts=$(g rev-list --left-right --count "$base...$target" 2>/dev/null || true)
@@ -244,10 +281,18 @@ fi
 # that changing the index would disturb. Leave such a checkout alone. A
 # multi-commit cherry-pick or revert stopped with --no-commit leaves only the
 # sequencer directory.
-for marker in MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer; do
-  marker_path=$(g rev-parse --path-format=absolute --git-path "$marker" 2>/dev/null || true)
+markers=(MERGE_HEAD CHERRY_PICK_HEAD REVERT_HEAD BISECT_LOG rebase-merge rebase-apply sequencer)
+git_paths=()
+mapfile -t git_paths < <(
+  g rev-parse --path-format=absolute \
+    --git-path MERGE_HEAD --git-path CHERRY_PICK_HEAD --git-path REVERT_HEAD \
+    --git-path BISECT_LOG --git-path rebase-merge --git-path rebase-apply \
+    --git-path sequencer --git-path index 2>/dev/null || true
+)
+for i in "${!markers[@]}"; do
+  marker_path=${git_paths[$i]:-}
   if [[ -n $marker_path && -e $marker_path ]]; then
-    finish SKIPPED "unfinished Git operation ($marker)"
+    finish SKIPPED "unfinished Git operation (${markers[$i]})"
   fi
 done
 [[ -z $(g ls-files --unmerged 2>/dev/null) ]] || finish SKIPPED 'unfinished Git operation (unmerged paths)'
@@ -312,7 +357,8 @@ directory_has_local_work() {
   return 1
 }
 
-index_file=$(g rev-parse --path-format=absolute --git-path index 2>/dev/null || true)
+index_file=${git_paths[7]:-}
+[[ -n $index_file ]] || index_file=$(g rev-parse --path-format=absolute --git-path index 2>/dev/null || true)
 [[ -n $index_file && -f $index_file ]] || finish FAILED 'could not find the index'
 
 # Load "mode object" for every stage-0 entry of an index file into the named
@@ -364,7 +410,7 @@ keep() {
 # saved. A path the target deletes cannot be kept that way: Git requires it
 # to be gone, so whatever is there is moved out for the merge and put back.
 analyze() {
-  local path head_now target_now index_now ancestor conflict
+  local path p head_now target_now index_now ancestor conflict dirty_head_loaded=0
 
   hidden=()
   read_index index_entry "$index_file"
@@ -374,12 +420,6 @@ analyze() {
   while IFS= read -r -d '' path; do
     dirty_index[$path]=1
   done < <(g diff --name-only -z --no-renames --no-ext-diff --ignore-submodules=all 2>/dev/null)
-  while IFS= read -r -d '' path; do
-    dirty_head[$path]=1
-  done < <(g diff --name-only -z --no-renames --no-ext-diff --ignore-submodules=all "$base" 2>/dev/null)
-  while IFS= read -r -d '' path; do
-    staged[$path]=1
-  done < <(g diff --cached --name-only -z --no-renames --no-ext-diff --ignore-submodules=all "$base" 2>/dev/null)
 
   plan=()
   kept=()
@@ -397,6 +437,12 @@ analyze() {
       # A staged change. If the file on disk still matches HEAD, the staged
       # version is the only local change: reset the entry, and Git updates
       # the file as usual.
+      if ((!dirty_head_loaded)); then
+        while IFS= read -r -d '' p; do
+          dirty_head[$p]=1
+        done < <(g diff --name-only -z --no-renames --no-ext-diff --ignore-submodules=all "$base" 2>/dev/null)
+        dirty_head_loaded=1
+      fi
       if [[ -n $head_now && -z ${dirty_head[$path]+present} && -z ${hidden[$path]+present} ]] && on_disk "$path"; then
         plan+=("$head_now"$'\t'"$path")
         continue
@@ -460,6 +506,9 @@ analyze() {
   planned_entry=()
   if ((${#plan[@]})); then
     local copy
+    while IFS= read -r -d '' path; do
+      staged[$path]=1
+    done < <(g diff --cached --name-only -z --no-renames --no-ext-diff --ignore-submodules=all "$base" 2>/dev/null)
     copy=$(mktemp "$common_dir/primary-sync-index.XXXXXX") || finish FAILED 'could not copy the index'
     if ! cp -- "$index_file" "$copy" ||
       ! printf '%s\0' "${plan[@]}" |
@@ -958,8 +1007,7 @@ attempt_sync() {
     IFS= read -r merge_error <"$merge_log"
     rm -f -- "$merge_log"
   }
-  if ((merged)) &&
-    [[ $(g symbolic-ref --quiet --short HEAD 2>/dev/null) == "$branch" && $(g rev-parse HEAD) == "$target" ]]; then
+  if ((merged)) && at_branch_commit "$target"; then
     for path in "${kept[@]}"; do
       details+=("kept $path (local version stays; the update's version is not checked out)")
     done
