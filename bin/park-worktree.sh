@@ -9,15 +9,22 @@ hook=${3:-}
 idle_hours=${4:-0}
 here=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)
 source "$here/worktree-idle.sh"
-common=$(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir)
+rev_lines=()
+mapfile -t rev_lines < <(git -C "$worktree" rev-parse --path-format=absolute --git-common-dir HEAD --symbolic-full-name HEAD)
+common=${rev_lines[0]}
+head_oid=${rev_lines[1]}
+head_sym=${rev_lines[2]}
+branch=""
+[[ $head_sym == refs/heads/* ]] && branch=${head_sym#refs/heads/}
 records=$(git --git-dir="$common" worktree list --porcelain)
-primary=$(sed -n 's/^worktree //p' <<<"$records" | head -n 1)
-branch=$(git -C "$worktree" symbolic-ref --quiet --short HEAD || true)
-[[ $worktree != "$primary" && $(git -C "$worktree" rev-parse HEAD) == "$expected" ]] || exit 75
-# Nested worktrees have separate ownership and must be handled independently.
-while IFS= read -r path; do
+primary=""
+while IFS= read -r _wt_line; do
+  [[ $_wt_line == "worktree "* ]] || continue
+  path=${_wt_line#worktree }
+  [[ -n $primary ]] || primary=$path
   [[ $path != "$worktree/"* ]] || { echo 'nested worktree must be handled first' >&2; exit 75; }
-done < <(sed -n 's/^worktree //p' <<<"$records")
+done <<<"$records"
+[[ $worktree != "$primary" && $head_oid == "$expected" ]] || exit 75
 if [[ -e $worktree/.gitmodules || -L $worktree/.gitmodules ]] || {
   stage_list=$(git -C "$worktree" ls-files --stage) || exit 75
   grep -q '^160000 ' <<<"$stage_list"
@@ -28,10 +35,13 @@ if [[ -e $worktree/.gitmodules || -L $worktree/.gitmodules ]] || {
   fi
 fi
 check_snapshot() {
-  local occupants
+  local occupants rev_out cur_head cur_sym cur_branch=""
   occupants=$("$here/scan-live-processes.sh" "$worktree" --foreign-only) || return 75
-  [[ $(git -C "$worktree" rev-parse HEAD) == "$expected" ]] &&
-    [[ $(git -C "$worktree" symbolic-ref --quiet --short HEAD || true) == "$branch" ]] &&
+  rev_out=$(git -C "$worktree" rev-parse HEAD --symbolic-full-name HEAD) || return 75
+  { IFS= read -r cur_head; IFS= read -r cur_sym; } <<<"$rev_out"
+  [[ $cur_sym == refs/heads/* ]] && cur_branch=${cur_sym#refs/heads/}
+  [[ $cur_head == "$expected" ]] &&
+    [[ $cur_branch == "$branch" ]] &&
     [[ -z $(git -C "$worktree" status --porcelain --untracked-files=all) ]] &&
     [[ -z $occupants ]] &&
     cleanup_worktree_idle "$worktree" "$branch" "$idle_hours" >/dev/null

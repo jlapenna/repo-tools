@@ -47,25 +47,45 @@ require_self_identity() {
 }
 
 if [[ $foreign_only == true ]]; then
-  for pid_dir in "$PROC_ROOT"/[0-9]*; do
-    pid=${pid_dir##*/}
-    read_process_identity "$pid" || continue
-    ppid_of[$pid]=$identity_ppid
-    sid_of[$pid]=$identity_sid
-    start_of[$pid]=$identity_start
-  done
+  while IFS=' ' read -r pid ppid sid start; do
+    ppid_of[$pid]=$ppid
+    sid_of[$pid]=$sid
+    start_of[$pid]=$start
+  done < <(awk '
+    BEGIN {
+      for (k = 1; k < ARGC; k++) {
+        f = ARGV[k]
+        if ((getline line < f) <= 0) { close(f); continue }
+        close(f)
+        p = f
+        sub(/\/stat$/, "", p)
+        sub(/^.*\//, "", p)
+        i = index(line, " ")
+        if (i == 0 || substr(line, 1, i - 1) != p) continue
+        r = line
+        sub(/^.*\) /, "", r)
+        if (r == line) continue
+        n = split(r, a, " ")
+        if (n >= 20 &&
+            a[2] ~ /^(0|[1-9][0-9]*)$/ && length(a[2]) <= 10 &&
+            a[4] ~ /^(0|[1-9][0-9]*)$/ && length(a[4]) <= 10 &&
+            a[20] ~ /^(0|[1-9][0-9]*)$/ && length(a[20]) <= 20) {
+          print p, a[2], a[4], a[20]
+        }
+      }
+      exit
+    }
+  ' "$PROC_ROOT"/[0-9]*/stat 2>/dev/null)
   my_sid=${sid_of[$$]:-}
   require_self_identity
+  ancestors=()
   current=$$
   remaining=${#ppid_of[@]}
   while [[ -n $my_sid && $current =~ ^(0|[1-9][0-9]{0,9})$ && $current -gt 1 && $remaining -gt 0 ]]; do
     remaining=$((remaining - 1))
     identity_matches_snapshot "$current" || break
     [[ ${sid_of[$current]:-} == "$my_sid" ]] || break
-    cwd=$(readlink "$PROC_ROOT/$current/cwd" 2>/dev/null) || cwd=""
-    case "$cwd" in
-      "$target" | "$target"/*) own_root=$current ;;
-    esac
+    ancestors+=("$current")
     parent=${ppid_of[$current]:-}
     [[ -n $parent && $parent != "$current" ]] || break
     current=$parent
@@ -91,6 +111,10 @@ is_own_process() {
 
 found=0
 scan_complete=false
+hit_pids=()
+hit_links=()
+hit_dirs=()
+declare -A hit_set=()
 # One find reads every cwd link: a readlink per process took most of the run
 # time on a busy host. A process that exits meanwhile, or whose link is
 # unreadable, yields no usable link.
@@ -108,16 +132,10 @@ while IFS= read -r -d '' pid_dir && IFS= read -r -d '' link; do
     "$target" | "$target"/*) ;;
     *) continue ;;
   esac
-  if [[ $foreign_only == true ]] && is_own_process "$pid"; then
-    continue
-  fi
-  if [[ $foreign_only == true ]]; then
-    cmd=$(cat "$pid_dir/comm" 2>/dev/null || echo "?")
-  else
-    cmd=$(tr '\0' ' ' <"$pid_dir/cmdline" 2>/dev/null || echo "?")
-  fi
-  echo "$pid  $link  $cmd"
-  found=1
+  hit_pids+=("$pid")
+  hit_links+=("$link")
+  hit_dirs+=("$pid_dir")
+  hit_set[$pid]=1
 done < <(find "${cwd_links[@]}" / -maxdepth 0 -printf '%p\0%l\0' 2>/dev/null)
 if [[ $scan_complete != true ]]; then
   echo 'live process scan unavailable: could not read process directories' >&2
@@ -126,7 +144,28 @@ fi
 
 if [[ $foreign_only == true ]]; then
   require_self_identity
+  for ancestor in "${ancestors[@]}"; do
+    if [[ -n ${hit_set[$ancestor]:-} ]]; then
+      own_root=$ancestor
+    fi
+  done
 fi
+
+for i in "${!hit_pids[@]}"; do
+  pid=${hit_pids[$i]}
+  link=${hit_links[$i]}
+  pid_dir=${hit_dirs[$i]}
+  if [[ $foreign_only == true ]] && is_own_process "$pid"; then
+    continue
+  fi
+  if [[ $foreign_only == true ]]; then
+    IFS= read -r cmd 2>/dev/null <"$pid_dir/comm" || cmd="?"
+  else
+    cmd=$(tr '\0' ' ' <"$pid_dir/cmdline" 2>/dev/null || echo "?")
+  fi
+  echo "$pid  $link  $cmd"
+  found=1
+done
 
 if [ "$found" -eq 0 ]; then
   echo "no live processes found under: $target" >&2

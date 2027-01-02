@@ -273,3 +273,24 @@ test('explicit cold-checkout retirement needs an age window and preserves PR wor
   const kept=f.prune('--park-inactive','--idle-hours','36','--delete');
   assert.equal(kept.status,1);assert.match(kept.stdout,/KEEP.*dirty/);
 });
+
+test('present but unverifiable origin/main aborts instead of falling back to local main',t=>{
+  const f=fixture(t);
+  // Integrate the checkout tip into local main only, and leave dirty local edits.
+  f.git('merge','--ff-only',f.head);
+  writeFileSync(join(f.path,'source.txt'),'unsaved\n');
+  // Create a distinct origin/main commit whose object becomes unavailable.
+  const remoteCommit=f.git('commit-tree',f.git('rev-parse','HEAD^{tree}'),'-p',f.head,'-m','remote tip');
+  f.git('update-ref','refs/remotes/origin/main',remoteCommit);
+  rmSync(join(f.primary,'.git','objects',remoteCommit.slice(0,2),remoteCommit.slice(2)));
+  assert.equal(f.run('git',['-C',f.primary,'rev-parse','-q','--verify','origin/main']).status,0);
+  assert.notEqual(f.run('git',['-C',f.primary,'rev-parse','-q','--verify','origin/main^{commit}']).status,0);
+  for(const mode of [['--park-unmerged'],['--park-inactive','--idle-hours','1']]) {
+    const r=f.run('bash',[join(here,'prune-merged-worktrees.sh'),'--repo',f.primary,...mode,'--delete',f.path]);
+    assert.equal(r.status,1,r.stderr+r.stdout);
+    assert.match(r.stderr,/unknown base ref: origin\/main/);
+    assert.equal(existsSync(f.path),true);
+    assert.equal(readFileSync(join(f.path,'source.txt'),'utf8'),'unsaved\n');
+    assert.deepEqual(f.archives(),[]);
+  }
+});

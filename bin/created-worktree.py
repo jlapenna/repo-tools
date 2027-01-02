@@ -6,16 +6,11 @@ inside that lock. This module never removes a checkout or bypasses occupancy.
 """
 import hashlib
 from contextlib import contextmanager
-import json
 import os
 from pathlib import Path
-import shlex
-import shutil
 import stat
 import subprocess
 import sys
-import tarfile
-import tempfile
 import time
 
 
@@ -86,6 +81,7 @@ def digest(path, dir_fd=None):
 
 
 def copy_regular(source_path, destination):
+    import shutil
     # In particular the source index may be replaced by an editor between
     # admission and capture. Never follow a replacement link or FIFO.
     with regular_file(source_path) as incoming:
@@ -154,11 +150,11 @@ def merge_control(path):
                   "group_write_gid": info.st_gid if mode & 0o020 else None}
 
 
-def closure_complete(path, root, env):
+def closure_complete(path, roots, env):
     # Allow objects promised by a partial-clone promisor remote without lazy
     # fetching, while still refusing any genuinely missing local object.
     result = subprocess.run(
-        ["git", "-C", str(path), "rev-list", "--objects", "--missing=allow-promisor", root],
+        ["git", "-C", str(path), "rev-list", "--objects", "--missing=allow-promisor", *roots],
         stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env, check=False,
     )
     return result.returncode == 0
@@ -171,7 +167,7 @@ def idle_original_head(raw):
     return value.decode("ascii")
 
 
-def resolved_merge(path, admin):
+def resolved_merge(path, admin, head=None):
     """Capture resolved merges or a genuinely idle, empty rerere marker."""
     if any(os.path.lexists(admin / (name + ".lock")) for name in MERGE_FILES | {"MERGE_AUTOSTASH"}):
         raise Refusal("merge-control-lock-needs-independent-recovery")
@@ -192,10 +188,11 @@ def resolved_merge(path, admin):
             original, files["ORIG_HEAD"] = merge_control(admin / "ORIG_HEAD")
             oid = idle_original_head(original)
             reader_env = dict(ENV, GIT_NO_LAZY_FETCH="1")
-            head = git(path, "rev-parse", "HEAD", env=reader_env).decode().strip()
+            if head is None:
+                head = git(path, "rev-parse", "HEAD", env=reader_env).decode().strip()
             if len(oid) != len(head) or git(path, "cat-file", "-t", oid, env=reader_env).strip() != b"commit":
                 raise Refusal("unsupported-idle-original-head")
-            if not closure_complete(path, oid, reader_env):
+            if not closure_complete(path, [oid], reader_env):
                 raise Refusal("idle-original-head-closure-incomplete")
             roots.append(oid)
         return {"kind": "idle-empty-rerere", "files": files, "object_roots": roots}
@@ -208,7 +205,8 @@ def resolved_merge(path, admin):
     if not MERGE_REQUIRED <= set(files) or data.get("MERGE_RR", b"") or data["MERGE_MODE"] not in (b"", b"no-ff"):
         raise Refusal("unsupported-merge-control-state")
     reader_env = dict(ENV, GIT_NO_LAZY_FETCH="1")
-    head = git(path, "rev-parse", "HEAD", env=reader_env).decode().strip()
+    if head is None:
+        head = git(path, "rev-parse", "HEAD", env=reader_env).decode().strip()
     def oid(name):
         value = data[name].decode("ascii")
         if len(value) not in (len(head), len(head) + 1) or value.rstrip("\n") != value.strip():
@@ -218,13 +216,18 @@ def resolved_merge(path, admin):
             raise Refusal("unsupported-merge-control-object-id")
         return value
     parent, original = oid("MERGE_HEAD"), oid("ORIG_HEAD")
-    if original != head or git(path, "cat-file", "-t", parent, env=reader_env).decode().strip() != "commit":
+    if original != head:
+        raise Refusal("unsupported-merge-parent-state")
+    auto_oid = oid("AUTO_MERGE") if "AUTO_MERGE" in data else None
+    batch_in = parent + "\n" + (auto_oid + "\n" if auto_oid is not None else "")
+    checks = git(path, "cat-file", "--batch-check", data=batch_in.encode(), env=reader_env).decode().splitlines()
+    parent_info = checks[0].split() if checks else []
+    if len(parent_info) != 3 or parent_info[0] != parent or parent_info[1] != "commit":
         raise Refusal("unsupported-merge-parent-state")
     roots = [parent]
     auto = {"status": "absent"}
-    if "AUTO_MERGE" in data:
-        auto_oid = oid("AUTO_MERGE")
-        kind = git(path, "cat-file", "--batch-check", data=(auto_oid + "\n").encode(), env=reader_env).decode().strip().split()
+    if auto_oid is not None:
+        kind = checks[1].split() if len(checks) > 1 else []
         if kind == [auto_oid, "missing"]:
             auto = {"oid": auto_oid, "status": "preexisting-missing"}
         elif len(kind) == 3 and kind[0] == auto_oid and kind[1] == "tree":
@@ -232,9 +235,8 @@ def resolved_merge(path, admin):
             roots.append(auto_oid)
         else:
             raise Refusal("unsupported-auto-merge-object-type")
-    for root in roots:
-        if not closure_complete(path, root, reader_env):
-            raise Refusal("available-merge-object-closure-incomplete")
+    if not closure_complete(path, roots, reader_env):
+        raise Refusal("available-merge-object-closure-incomplete")
     return {"kind": "resolved-ordinary-merge", "files": files, "parent": parent,
             "original_head": original, "auto_merge": auto, "object_roots": roots}
 
@@ -268,9 +270,17 @@ def archive_merge_files(archive, state):
 
 
 def restore_merge_files(archive, path, state):
-    admin = Path(text(path, "rev-parse", "--absolute-git-dir"))
-    for name, recorded in state["files"].items():
-        destination = Path(text(path, "rev-parse", "--path-format=absolute", "--git-path", name))
+    names = list(state["files"].keys())
+    rev_args = ["--path-format=absolute", "--absolute-git-dir"]
+    for name in names:
+        rev_args.extend(["--git-path", name])
+    rev_lines = git(path, "rev-parse", *rev_args).decode().splitlines()
+    if len(rev_lines) != 1 + len(names):
+        raise Refusal("git-state-unverifiable")
+    admin = Path(rev_lines[0])
+    for name, dest_str in zip(names, rev_lines[1:]):
+        recorded = state["files"][name]
+        destination = Path(dest_str)
         if destination.parent != admin:
             raise Refusal("merge-control-destination-is-not-private-gitdir")
         copy_regular(archive / ("merge-" + name), destination)
@@ -290,21 +300,26 @@ def restore_merge_files(archive, path, state):
         raise Refusal("restored-merge-controls-differ-recovery-retained")
 
 
-def source(path, hours, occupancy=True):
+def _source(path, hours, occupancy=True):
     if hours <= 0:
         raise Refusal("positive-creation-window-required")
     identity = creation(path, hours)
     rev_lines = git(
         path, "rev-parse", "--path-format=absolute",
         "--git-common-dir", "--absolute-git-dir",
-        "--git-path", "info/sparse-checkout", "--shared-index-path",
+        "--git-path", "info/sparse-checkout",
+        "HEAD", "--symbolic-full-name", "HEAD",
+        "--shared-index-path",
     ).decode().splitlines()
-    if len(rev_lines) < 3:
+    if len(rev_lines) < 5:
         raise Refusal("git-state-unverifiable")
     common = rev_lines[0]
     admin = Path(rev_lines[1])
     sparse = Path(rev_lines[2])
-    has_split_index = len(rev_lines) > 3 and bool(rev_lines[3].strip())
+    head = rev_lines[3].strip()
+    sym = rev_lines[4].strip()
+    branch = sym.removeprefix("refs/heads/") if sym.startswith("refs/heads/") else ""
+    has_split_index = len(rev_lines) > 5 and bool(rev_lines[5].strip())
     records = text(path, "worktree", "list", "--porcelain")
     paths = [line[9:] for line in records.splitlines() if line.startswith("worktree ")]
     if not paths or str(path) == paths[0] or str(path) not in paths:
@@ -345,7 +360,7 @@ def source(path, hours, occupancy=True):
             has_gitlink = True
         else:
             objects.append(oid.decode())
-    merge_state = resolved_merge(path, admin)
+    merge_state = resolved_merge(path, admin, head)
     if has_gitlink or os.path.lexists(path / ".gitmodules"):
         submodules = git(path, "submodule", "status", "--recursive").splitlines()
         if any(line and line[:1] != b"-" for line in submodules):
@@ -363,16 +378,19 @@ def source(path, hours, occupancy=True):
     if not index.is_file() or index.is_symlink():
         raise Refusal("index-unavailable")
     result = {"identity": identity, "common": common, "primary": paths[0],
-            "head": text(path, "rev-parse", "HEAD"),
-            "branch": subprocess.run(["git", "-C", str(path), "symbolic-ref", "-q", "--short", "HEAD"],
-                                      capture_output=True, text=True, env=ENV).stdout.strip(),
+            "head": head,
+            "branch": branch,
             "index_path": str(index), "index_sha256": digest(index),
             "objects": sorted(set(objects))}
     if config is not None:
         result["worktree_config"] = {"path": str(admin / "config.worktree"), **config}
     if merge_state is not None:
         result["merge_state"] = merge_state
-    return result
+    return result, admin
+
+
+def source(path, hours, occupancy=True):
+    return _source(path, hours, occupancy)[0]
 
 
 def exclusions(path):
@@ -420,8 +438,9 @@ def inventory(path, excluded):
 
 
 def write_archive(path, destination, files):
+    import tarfile
     inodes = {}
-    with tarfile.open(destination, "w:gz", dereference=False) as packed:
+    with tarfile.open(destination, "w:gz", compresslevel=1, dereference=False) as packed:
         for relative in files:
             with entry(path, relative) as (parent, leaf, info):
                 member = tarfile.TarInfo(relative or ".")
@@ -448,6 +467,7 @@ def write_archive(path, destination, files):
 
 
 def archive_inventory(packed):
+    import tarfile
     entries = {}
     links = []
     with tarfile.open(packed, "r:gz") as archive:
@@ -496,6 +516,7 @@ def private_archive(path):
 
 
 def load_archive(path):
+    import json
     private_archive(path)
     manifest = json.loads((path / "manifest.json").read_text())
     if manifest.get("version") not in (2, 3, 4) or manifest.get("state") not in ("prepared", "parked"):
@@ -522,17 +543,31 @@ def load_archive(path):
         if digest(path / name) != expected:
             raise Refusal("archive-checksum-mismatch")
     primary = manifest["source"]["primary"]
-    if text(primary, "rev-parse", manifest["ref"]) != manifest["source"]["head"]:
-        raise Refusal("protected-head-ref-changed")
-    if text(primary, "rev-parse", manifest["index_ref"]) != manifest["index_tree"]:
-        raise Refusal("protected-index-ref-changed")
-    for ref, oid in manifest.get("operation_refs", {}).items():
-        if text(primary, "rev-parse", ref) != oid:
-            raise Refusal("protected-merge-object-ref-changed")
+    ref_checks = [
+        (manifest["ref"], manifest["source"]["head"], "protected-head-ref-changed"),
+        (manifest["index_ref"], manifest["index_tree"], "protected-index-ref-changed"),
+        *((ref, oid, "protected-merge-object-ref-changed") for ref, oid in manifest.get("operation_refs", {}).items()),
+    ]
+    resolved = subprocess.run(
+        ["git", "-C", str(primary), "rev-parse", *(ref for ref, _, _ in ref_checks)],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=ENV, check=False,
+    )
+    if resolved.returncode == 0:
+        oids = resolved.stdout.decode().splitlines()
+        if len(oids) != len(ref_checks):
+            raise Refusal("git-state-unverifiable")
+        for (_ref, expected_oid, err), actual_oid in zip(ref_checks, oids):
+            if actual_oid != expected_oid:
+                raise Refusal(err)
+    else:
+        for ref, expected_oid, err in ref_checks:
+            if text(primary, "rev-parse", ref) != expected_oid:
+                raise Refusal(err)
     return manifest
 
 
 def verify(archive, path, occupancy=True):
+    import json
     manifest = load_archive(archive)
     if str(path) != manifest["path"]:
         raise Refusal("snapshot-target-mismatch")
@@ -546,8 +581,11 @@ def verify(archive, path, occupancy=True):
 
 
 def prepare(path, expected, hours, preverify=True):
+    import json
+    import shlex
+    import tempfile
     global PREPARED_ARCHIVE
-    before = source(path, hours)
+    before, admin = _source(path, hours)
     if before["head"] != expected:
         raise Refusal("head-changed")
     root = Path(before["common"]) / "parked-worktrees"
@@ -567,7 +605,6 @@ def prepare(path, expected, hours, preverify=True):
             raise Refusal("worktree-config-changed-during-copy")
     merge_state = before.get("merge_state")
     if merge_state:
-        admin = Path(text(path, "rev-parse", "--absolute-git-dir"))
         for name, recorded in merge_state["files"].items():
             copy_regular(admin / name, archive / ("merge-" + name))
             if digest(archive / ("merge-" + name)) != recorded["sha256"]:
@@ -581,12 +618,12 @@ def prepare(path, expected, hours, preverify=True):
     copied.unlink()
     ref = "refs/parked-worktrees/" + archive.name
     index_ref = ref + "-index"
-    git(path, "update-ref", ref, expected, "")
-    git(path, "update-ref", index_ref, tree, "")
     operation_roots = merge_state["object_roots"] if merge_state else []
     operation_refs = {ref + "-operation-" + str(i): oid for i, oid in enumerate(operation_roots)}
+    ref_updates = [f"create {ref} {expected}", f"create {index_ref} {tree}"]
     for operation_ref, oid in operation_refs.items():
-        git(path, "update-ref", operation_ref, oid, "")
+        ref_updates.append(f"create {operation_ref} {oid}")
+    git(path, "update-ref", "--stdin", data=("\n".join(ref_updates) + "\n").encode())
     with open(archive / "staged.pack", "wb") as stream:
         subprocess.run(["git", "-C", str(path), "pack-objects", "--revs", "--stdout", "--missing=allow-promisor"],
                        # HEAD history has its own protected ref. Store every
@@ -621,6 +658,9 @@ def prepare(path, expected, hours, preverify=True):
 
 
 def retire(path, expected, hook, hours):
+    import json
+    import shlex
+    import shutil
     archive, manifest = prepare(path, expected, hours, preverify=bool(hook))
     guard = archive / "remove-snapshot.sh"
     guard.write_text("#!/usr/bin/env bash\nset -euo pipefail\nexec " +
@@ -635,10 +675,11 @@ def retire(path, expected, hook, hours):
         if result.returncode == 75 and path.is_dir() and (path / ".git").is_file():
             try:
                 verify(archive, path, occupancy=False)
-                git(path, "update-ref", "-d", manifest["ref"], expected)
-                git(path, "update-ref", "-d", manifest["index_ref"], manifest["index_tree"])
+                deletes = [f"delete {manifest['ref']} {expected}",
+                           f"delete {manifest['index_ref']} {manifest['index_tree']}"]
                 for operation_ref, oid in manifest.get("operation_refs", {}).items():
-                    git(path, "update-ref", "-d", operation_ref, oid)
+                    deletes.append(f"delete {operation_ref} {oid}")
+                git(path, "update-ref", "--stdin", data=("\n".join(deletes) + "\n").encode())
                 shutil.rmtree(archive)
             except (Refusal, OSError):
                 print("Recovery archive retained: " + str(archive), file=sys.stderr)
@@ -655,6 +696,7 @@ def retire(path, expected, hook, hours):
 
 
 def restore(archive, target):
+    import json
     manifest = load_archive(archive)
     info = manifest["source"]
     path = Path(target or manifest["path"]).absolute()
@@ -716,7 +758,8 @@ def main():
     os.umask(0o077)
     command, *args = sys.argv[1:]
     if command == "eligible":
-        source(Path(args[0]).absolute(), int(args[1]))
+        skip_occupancy = "--skip-occupancy" in args[2:]
+        source(Path(args[0]).absolute(), int(args[1]), occupancy=not skip_occupancy)
         print("parkable:created-age")
         return 0
     if command == "retire":
@@ -732,8 +775,15 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (Refusal, OSError, ValueError, KeyError, subprocess.SubprocessError, tarfile.TarError) as error:
+    except (Refusal, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         if PREPARED_ARCHIVE is not None:
             print("Recovery archive retained: " + str(PREPARED_ARCHIVE), file=sys.stderr)
         print("retirement-refused: " + str(error), file=sys.stderr)
         sys.exit(75)
+    except Exception as error:
+        if type(error).__module__ == "tarfile":
+            if PREPARED_ARCHIVE is not None:
+                print("Recovery archive retained: " + str(PREPARED_ARCHIVE), file=sys.stderr)
+            print("retirement-refused: " + str(error), file=sys.stderr)
+            sys.exit(75)
+        raise

@@ -103,14 +103,21 @@ repo=$(realpath -e -- "$repo") || exit 2
 [[ -z $hook || -x $hook ]] || { echo "remove hook is not executable: $hook" >&2; exit 2; }
 common=$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir) || exit 2
 records=$(git --git-dir="$common" worktree list --porcelain)
-primary=$(sed -n 's/^worktree //p' <<<"$records" | head -n 1)
+primary=""
+registered=""
+while IFS= read -r line; do
+  [[ $line == "worktree "* ]] || continue
+  path=${line#worktree }
+  [[ -n $primary ]] || primary=$path
+  if [[ -n $target && -z $registered ]]; then
+    if [[ $path == "$target" ]] || [[ $(realpath -m -- "$path") == "$target" ]]; then
+      registered=$path
+    fi
+  fi
+done <<<"$records"
 roots=("$primary/.claude/worktrees" "$primary/.codex/worktrees")
 
 if [[ -n $target ]]; then
-  registered=""
-  while IFS= read -r path; do
-    [[ $(realpath -m -- "$path") != "$target" ]] || { registered=$path; break; }
-  done < <(sed -n 's/^worktree //p' <<<"$records")
   [[ -n $registered ]] || { echo "not a registered worktree: $target" >&2; exit 2; }
   [[ $registered != "$primary" ]] || { echo "refusing to remove the primary checkout: $target" >&2; exit 2; }
   [[ $session_only == false || $registered == "${roots[0]}"/* || $registered == "${roots[1]}"/* ]] || {
@@ -138,11 +145,15 @@ report=$("$here/sweep-worktrees.sh" "${args[@]}") || sweep_status=$?
 [[ -z $report ]] || printf '%s\n' "$report"
 ((sweep_status == 0)) || exit "$sweep_status"
 [[ $delete == true ]] || exit 0
-if awk -F '\t' '$1 == "FAILED" { found=1 } END { exit !found }' <<<"$report"; then
-  exit 1
-fi
-if [[ -n $target ]] && ! awk -F '\t' -v target="$target" '
-  ($1 == "REMOVED" || $1 == "PARKED") && $2 == target { found=1 } END { exit !found }
-' <<<"$report"; then
+target_removed=false
+while IFS=$'\t' read -r verdict wpath _; do
+  if [[ $verdict == FAILED ]]; then
+    exit 1
+  fi
+  if [[ -n $target && ($verdict == REMOVED || $verdict == PARKED) && $wpath == "$target" ]]; then
+    target_removed=true
+  fi
+done <<<"$report"
+if [[ -n $target && $target_removed != true ]]; then
   exit 1
 fi

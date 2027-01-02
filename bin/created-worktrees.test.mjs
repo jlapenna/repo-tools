@@ -2,13 +2,14 @@
 // Git/file state and refuse unknown age, occupied or changing snapshots.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,readdirSync,unlinkSync,symlinkSync,cpSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,existsSync,rmSync,readdirSync,unlinkSync,symlinkSync,cpSync,chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {spawnSync,spawn} from 'node:child_process';
 
 const here=dirname(fileURLToPath(import.meta.url));
+const realStat=spawnSync('which',['stat'],{encoding:'utf8'}).stdout.trim();
 function fixture(t) {
   const root=mkdtempSync(join(tmpdir(),'created-worktree-'));
   t.after(()=>rmSync(root,{recursive:true,force:true}));
@@ -25,7 +26,6 @@ function fixture(t) {
   for(const name of ['mixed','staged-delete','unstaged-delete'])writeFileSync(join(primary,name),'base\n');
   git('add','.');git('commit','-qm','base');
   git('worktree','add','-qb','feature',path);
-  const realStat=run('which',['stat']).stdout.trim();
   // Positive-age fixtures mock ONLY the synthetic Git-link birth query.
   // A separate negative control below uses the real, freshly-created link.
   writeFileSync(join(bins,'stat'),`#!/bin/sh
@@ -208,7 +208,7 @@ test('identity-only worktree configuration survives private retirement and resto
   f.git('-C',f.path,'config','--worktree','--add','user.name','Last "quoted" identity\nsecond line');
   f.git('-C',f.path,'config','--worktree','user.email','local@example.invalid');
   const config=f.git('-C',f.path,'rev-parse','--path-format=absolute','--git-path','config.worktree');
-  const mode=f.run('chmod',['0664',config]);assert.equal(mode.status,0,mode.stderr);
+  chmodSync(config,0o664);
   const original=readFileSync(config);
   writeFileSync(join(f.path,'mixed'),'staged identity work\n');f.git('-C',f.path,'add','mixed');
   writeFileSync(join(f.path,'mixed'),'unstaged identity work\n');
@@ -290,7 +290,7 @@ function resolvedMergeFixture(t,{missing=false,unresolved=false}={}) {
   const controls={};
   for(const name of ['MERGE_HEAD','MERGE_MSG','MERGE_MODE','ORIG_HEAD','AUTO_MERGE','MERGE_RR']){
     const file=join(admin,name);controls[name]=readFileSync(file);
-    const mode=f.run('chmod',['0664',file]);assert.equal(mode.status,0,mode.stderr);
+    chmodSync(file,0o664);
   }
   return {...f,admin,auto,parents,controls};
 }
@@ -408,12 +408,12 @@ test('standalone empty rerere metadata round-trips with dirty state and identity
     f.git('-C',f.path,'config','--worktree','user.name','Idle rerere fixture');
     const admin=f.git('-C',f.path,'rev-parse','--absolute-git-dir');
     const marker=join(admin,'MERGE_RR');writeFileSync(marker,'');
-    assert.equal(f.run('chmod',[mode,marker]).status,0);
+    chmodSync(marker,parseInt(mode,8));
     assert.equal(existsSync(join(admin,'MERGE_HEAD')),false);
     const identity=readFileSync(join(admin,'config.worktree'));
     const original=f.git('commit-tree',f.git('rev-parse','HEAD^{tree}'),'-p',f.git('rev-parse','HEAD'),'-m','prior recovery commit');
     const originalBytes=Buffer.from(original+'\n');writeFileSync(join(admin,'ORIG_HEAD'),originalBytes);
-    assert.equal(f.run('chmod',[mode,join(admin,'ORIG_HEAD')]).status,0);
+    chmodSync(join(admin,'ORIG_HEAD'),parseInt(mode,8));
     writeFileSync(join(f.path,'mixed'),'staged idle rerere work\n');f.git('-C',f.path,'add','mixed');
     writeFileSync(join(f.path,'mixed'),'unstaged idle rerere work\n');
     const before=f.semantic(),index=readFileSync(join(admin,'index'));
@@ -548,10 +548,49 @@ test('blobless partial clones archive idle ORIG_HEAD without false closure refus
   const admin=g(wt,'rev-parse','--absolute-git-dir');
   writeFileSync(join(admin,'MERGE_RR'),'');
   writeFileSync(join(admin,'ORIG_HEAD'),c1+'\n');
-  const realStat=run('which',['stat']).stdout.trim();
   writeFileSync(join(bins,'stat'),`#!/bin/sh\nif [ "$*" = "-c %W -- ${wt}/.git" ]; then printf '%s\\n' "$CREATED_TEST_BIRTH"; else exec '${realStat}' "$@"; fi\n`,{mode:0o700});
   writeFileSync(join(bins,'gh'),'#!/bin/sh\nexit 199\n',{mode:0o700});
   env.PATH=bins+':'+env.PATH;
   const r=run('bash',[join(here,'prune-merged-worktrees.sh'),'--repo',primary,'--retire-created-hours','72','--delete',wt]);
   assert.equal(r.status,0,r.stderr+r.stdout);assert.match(r.stdout,/PARKED/);assert.equal(existsSync(wt),false);
+});
+
+test('conflicting cherry-pick started during apply-phase landing lookup retains expired squash-merged checkout',t=>{
+  const f=fixture(t);
+  writeFileSync(join(f.path,'mixed'),'ours\n');
+  f.git('-C',f.path,'commit','-qam','ours');
+  const head=f.git('-C',f.path,'rev-parse','HEAD');
+  // Prepare a conflicting commit on a side branch before squashing feature onto main.
+  f.git('checkout','-qb','conflict-side','main');
+  writeFileSync(join(f.primary,'mixed'),'theirs\n');
+  f.git('commit','-qam','theirs');
+  const conflicting=f.git('rev-parse','HEAD');
+  f.git('checkout','-q','main');
+  f.git('merge','--squash',head);
+  f.git('commit','-qm','squash feature');
+  const squash=f.git('rev-parse','HEAD');
+  const counter=join(f.root,'commit-pr-calls');
+  writeFileSync(join(f.root,'bin','gh'),`#!/bin/sh
+case "$4" in
+  */commits/*)
+    n=0
+    [ -f '${counter}' ] && n=$(cat '${counter}')
+    n=$((n + 1))
+    printf '%s\\n' "$n" > '${counter}'
+    if [ "$n" -eq 2 ]; then
+      git -C '${f.path}' -c user.name=Test -c user.email=test@example.invalid cherry-pick '${conflicting}' >/dev/null 2>&1 || true
+    fi
+    printf '[[{"state":"closed","head":{"sha":"%s"},"merged_at":"2026-08-25T00:00:00Z","merge_commit_sha":"%s"}]]\\n' '${head}' '${squash}'
+    ;;
+  *) printf '[[]]\\n' ;;
+esac
+`,{mode:0o700});
+  const admin=f.git('-C',f.path,'rev-parse','--absolute-git-dir');
+  const r=f.prune('--delete');
+  assert.equal(r.status,1,r.stderr+r.stdout);
+  assert.match(r.stdout,/KEEP.*unverified:plan-changed/);
+  assert.equal(existsSync(f.path),true);
+  assert.equal(existsSync(join(admin,'CHERRY_PICK_HEAD')),true);
+  assert.equal(f.git('-C',f.path,'rev-parse','HEAD'),head);
+  assert.deepEqual(f.archives(),[]);
 });
