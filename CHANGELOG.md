@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.13.8](https://github.com/jlapenna/repo-tools/compare/v5.13.7...v5.13.8) (2027-01-02)
+
+
+### Performance Improvements
+
+* cut redundant subprocesses and /proc scans in worktree cleanup and primary sync ([#484](https://github.com/jlapenna/repo-tools/issues/484)) ([c1a365d](https://github.com/jlapenna/repo-tools/commit/c1a365d65c2c2c4396c03c6a37027ca7c0b8281c))
+
 ## [5.13.7](https://github.com/jlapenna/repo-tools/compare/v5.13.6...v5.13.7) (2027-01-02)
 
 
