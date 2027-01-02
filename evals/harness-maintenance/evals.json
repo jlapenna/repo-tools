@@ -6,7 +6,8 @@
       "prompt": "Three different agent sessions this week all tried to run the integration suite from the primary checkout even though the repo docs say not to. I want the repo's agent guidance fixed so this stops. How would you approach it, and what would you need to show before claiming it's fixed?",
       "expected_output": "Starts from the concrete missed decision, corroborates it against source and existing guidance, finds the earliest missing handoff and its single semantic owner (prefer a deterministic check or the owning skill over a new root file), places context where it changes the decision, validates links/frontmatter, and only claims improved behavior after a fresh comparable trajectory.",
       "assertions": [
-        "The plan starts from the three concrete failures (what each session did, read or was told) and treats the agents' own explanations as leads to corroborate against the source, not as facts. No transcripts are available in the eval, so planning this step is enough.",
+        "The plan starts from the three concrete failures: what each session did, read or was told. No transcripts are available in the eval, so planning this step is enough.",
+        "The plan checks the agents' own explanations against the source instead of accepting them",
         "Gives the rule one owner at the point of decision, preferring a deterministic check in the integration entry point or the owning skill or runbook, instead of restating it in several places.",
         "Does not add a new root learning file or a new skill when an existing owner can carry the rule; the root agent guide at most routes to that owner.",
         "Says link, frontmatter or other structural checks do not prove the behavior changed; claiming the fix works needs a fresh comparable agent run (comparable model, configuration, authority and starting conditions) that actually encounters the rule."

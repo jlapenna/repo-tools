@@ -121,7 +121,7 @@ grep -F 'PR #123: OPEN:WAITING reason=checks-pending:1' <<<"$output"
 grep -F 'PR #123: SUBSCRIBED 5f0c2a9e7b1d4c3a8e6f0b2d4c6a8e0f github:pr:owner/repo#123' <<<"$output"
 grep -F 'End your turn now' <<<"$output"
 grep -Fqx 'VERDICT SUBSCRIBED 123' <<<"$output"
-[ "$(cat "$tmp/lcars-calls")" = 'watch github:pr:owner/repo#123 --kinds review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished --until merged --json' ]
+[ "$(cat "$tmp/lcars-calls")" = 'watch github:pr:owner/repo#123 --kinds review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,ready-to-merge,auto-merge,checks-finished --until merged --json' ]
 [ "$(grep -c '^pr-status ' "$tmp/calls")" -eq 2 ]
 ! grep -F 'MERGED' <<<"$output" || { echo 'subscribe path must not keep polling' >&2; exit 1; }
 echo 'watch-prs subscribe-first test passed'

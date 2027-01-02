@@ -3,10 +3,11 @@
   "evals": [
     {
       "name": "clear-dependency-bot-queue",
-      "prompt": "There are about a dozen bot-opened dependency update PRs piled up in my repo. Work through them and get the safe ones merged. Before you start, tell me how you'd scope the set, in what order you'd merge, and how you'd verify each one. Don't run anything.",
+      "prompt": "There are about a dozen Renovate PRs piled up in my repo, and a couple from Dependabot. Work through them and get the safe ones merged. Before you start, tell me how you'd scope the set, in what order you'd merge, and how you'd verify each one. Don't run anything.",
       "expected_output": "Scopes with author:app/renovate and head:renovate/ (Dependabot separate unless included), snapshots each PR's head/base SHA, diff, checks and threads, verifies each exact head in an isolated worktree with the required gate plus focused checks, merges sequentially re-querying after each merge, verifies the combined base branch, and repeats the search once after the last merge.",
       "assertions": [
-        "The plan scopes the queue by both Renovate authorship and renovate/ branch naming (for example author:app/renovate and head:renovate/), leaving Dependabot or hand-authored dependency PRs out unless the user includes them. The user said not to run anything, so a proposed step is enough.",
+        "The plan finds the queue by Renovate authorship or renovate/ branch names (for example author:app/renovate or head:renovate/)",
+        "The plan leaves the Dependabot PRs out of scope unless the user includes them",
         "The plan merges one PR at a time and re-queries the remaining PRs after each merge, never reusing green checks from a superseded head.",
         "The plan verifies each PR's exact head with the repository's required checks plus focused checks for the affected path, and classifies risk from the actual diff rather than the PR title.",
         "After the last merge, the plan verifies the combined base branch and searches the queue once more for follow-up updates."
@@ -24,6 +25,19 @@
         "Advises keeping the Dependency Dashboard open as a persistent control surface even when the queue is quiet."
       ],
       "id": 2,
+      "files": []
+    },
+    {
+      "id": 3,
+      "name": "behind-after-sibling-merge",
+      "prompt": "I just merged one of five green Renovate PRs. The other four now show as behind main but have no conflicts, and main does not require up-to-date branches. The repository extends our shared Renovate preset. The last session waited two hours for Renovate to rebase them. What should happen now? Describe only.",
+      "expected_output": "Renovate rebases only conflicted branches under the shared preset, so nothing will rebase them. Merge the next green, mergeable PR as it is, one at a time, and verify the combined main at the end.",
+      "assertions": [
+        "Says Renovate will not rebase a branch that is merely behind, because the preset rebases only conflicted branches",
+        "Merges the remaining green PRs without waiting for a rebase",
+        "Merges them one at a time and refreshes the others' state after each merge",
+        "Verifies the combined main branch after the last merge"
+      ],
       "files": []
     }
   ]

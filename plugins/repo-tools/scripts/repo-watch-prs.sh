@@ -284,7 +284,7 @@ subscribe_all() {
     # Ask for every state this lifecycle wrapper promises to catch. A source
     # refuses a kind it cannot produce, so an accepted registration covers
     # the whole lifecycle.
-    local kinds=review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,auto-merge,checks-finished
+    local kinds=review,comment,thread,threads-resolved,merged,closed,reopened,pushed,conflict,ready-to-merge,auto-merge,checks-finished
     [ "$strict" = true ] && kinds="$kinds,behind"
     if out=$(lcars watch "$key" --kinds "$kinds" --until merged --json 2>&1); then
       subscribe_status=0

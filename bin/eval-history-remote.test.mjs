@@ -89,3 +89,25 @@ test('shared lookups batch new markers and reuse immutable cached records', { sk
   assert.equal(remoteFind({ days: 0 }, f.config)[0].id, f.record.id);
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['copy', 'copy']);
 });
+
+test('a failed copy names a known cause and never repeats rclone output', t => {
+  const f = fixture(t), shim = path.join(f.root, 'bin'), log = path.join(f.root, 'stderr');
+  mkdirSync(shim);
+  writeFileSync(path.join(shim, 'rclone'), `#!/bin/sh\ncat ${JSON.stringify(log)} >&2\nexit 1\n`, { mode: 0o755 });
+  const originalPath = process.env.PATH; process.env.PATH = shim + path.delimiter + originalPath;
+  t.after(() => { process.env.PATH = originalPath; });
+  const failure = (...lines) => {
+    writeFileSync(log, lines.join('\n') + '\n');
+    try { archiveRun(f.store, f.record.id, f.config); } catch (error) { return error.message; }
+    assert.fail('the copy must fail');
+  };
+  const message = cause => `Shared evaluation archive copy failed (rclone 1${cause && `: ${cause}`}); local evidence is preserved`;
+  const at = '2027/01/01 22:00:00 ';
+  assert.equal(failure(`${at}ERROR : trace.txt: Failed to copy: \x1b[31mBucket size quota is reached, api error StatusCode: 403`, 'password from helper: hunter2'), message('the archive bucket is over its size quota'));
+  assert.equal(failure(`${at}ERROR : Put "https://user:hunter2@host/b?X-Amz-Signature=abc123": SignatureDoesNotMatch: secret_access_key = tiny`), message('the archive rejected the credentials'));
+  assert.equal(failure(`${at}Failed to copy: directory not found`), message('the archive bucket or path does not exist'));
+  // A credential helper shares the stream and may use rclone's timestamps.
+  assert.equal(failure('password from helper: hunter2'), message(''));
+  assert.equal(failure(`${at}password from helper: hunter2`), message(''));
+  assert.equal(failure(`${at}ERROR : something new`), message(''));
+});

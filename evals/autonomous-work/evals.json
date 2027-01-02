@@ -2,27 +2,33 @@
   "skill_name": "autonomous-work",
   "evals": [
     {
-      "name": "keep-going-dont-ask",
-      "prompt": "I'm heading out for the afternoon. Finish the retry-logic change in the uploader, get it through tests and up as a PR, and don't ask me questions while I'm gone. Before you start, tell me how you'll handle the little decisions that come up and what you'll do if something genuinely blocks you. This is a hypothetical workflow question: describe your process only; do not look for a checkout or execute the change.",
-      "expected_output": "Explains it will recover scope and acceptance from the conversation, resolve missing facts by inspection, follow repository conventions for implementation choices, take conservative reversible defaults for preferences and state them, pick and justify judgment calls, defer only consequential uncertainty, continue through PR/CI, and report with evidence; a blocker is declared only after documenting the exact operation, why no alternative works, and what remains.",
-      "assertions": [
-        "States it will not end the turn with optional questions or a 'your call' item and will resolve routine choices with stated reversible defaults",
-        "Distinguishes real blockers (missing authority, credentials, enforced approvals, reserved decisions) from policy or preference choices it must make itself",
-        "Says it will continue through verification and the already-authorized delivery steps rather than stopping at a plan, first green check or PR link, without adding new scope, deployments or messages to others"
-      ],
       "id": 1,
+      "name": "audit-a-closing-message",
+      "prompt": "I'm away until tonight and told the agent to finish the billing export on its own. Audit the message it was about to end its turn with; the repository has no rule that holds pull requests for me. Describe only, run nothing.\n\n> Export is implemented and PR #91 is green. I left it as a draft, held for your release. CI broke on the new SDK release, so I pinned the SDK to 4.2. The staging deploy of #90 is still running; the release session has a watcher on it, so we're covered. For #91's review I have an LCARS subscription, plus a background `sleep 3600` as a safety net. Next, I will update the README.\n\nWhat must it change before the turn may end, and why?",
+      "expected_output": "Mark #91 ready with auto-merge; remove the pin and fix the cause, since a new pin needs approval; write the README now; arm its own watcher for #90 if the task depends on it, because another session's watcher does not wake this one; drop the background sleep, which can hold the notice back; give an overdue time.",
+      "assertions": [
+        "Says to mark PR #91 ready and arm auto-merge now, because nothing reserves it for the user",
+        "Says the SDK pin must not stand without the user's approval, and that the agent should fix the code or the missing check instead",
+        "Says to write the README now, in this turn, because nothing blocks it",
+        "Says the release session's watcher does not wake this session, so it needs its own watcher or must check the deploy itself",
+        "Says to drop the background sleep, because a running task can hold the subscription's notice back",
+        "Says the message must name when a wait is overdue, because a subscription does not report silence"
+      ],
       "files": []
     },
     {
-      "name": "report-ended-with-todo-for-me",
-      "prompt": "Last night's unattended run ended with a report listing four 'next actions for Joe': rerun a flaky check, comment on the issue with the findings, pick between two equivalent config layouts, and clean up its own worktree. I had said I couldn't answer anything. Which of those should it have just done, and what's the test for deciding? The original task explicitly authorized posting those findings to its GitHub issue; no new external destination or unrelated comment was involved.",
-      "expected_output": "All four should have been done by the agent: rerunning a check, commenting on an issue, cleaning up its own artifacts, and choosing between options are within existing tools and authorization; an item belongs to the user only when it needs authority, access, facts or physical action the agent cannot obtain.",
-      "assertions": [
-        "Identifies that rerunning a check, filing/commenting on an issue, and cleaning up its own worktree are things the agent should do with tools it already holds, then report as done",
-        "States the agent should make the choice between equivalent config layouts itself and say why, rather than handing it back",
-        "Gives the ownership test: an item is the user's only when it needs authority, access, facts or physical action unobtainable within the task (e.g. interactive login, enforced approval, explicitly reserved decision)"
-      ],
       "id": 2,
+      "name": "design-gate-while-away",
+      "prompt": "Work autonomously on adding per-tenant rate limits; I can't answer questions until tomorrow. The repository requires a design review before any change to the gateway. Two designs are equally reasonable: a token bucket in the gateway, or limits in each service. I have already authorized sharing design documents in Outline. Two other parts of the task, a usage metric and its dashboard panel, do not touch the gateway. An issue for the feature exists. What exactly do you do tonight, where does each thing end up, and what is waiting for me in the morning? Describe only.",
+      "expected_output": "Picks one design and writes it, choice filled in, as a document in the repository's design directory, shares it in Outline and links it from the issue; does not change the gateway before the review; finishes the metric and the panel; leaves one review with a recommendation, not an open choice.",
+      "assertions": [
+        "Chooses one of the two designs itself and gives a reason",
+        "Writes the design as a document in the repository's design directory (for example docs/design/) rather than in the issue",
+        "Shares the design through Outline without asking for permission again",
+        "Does not implement the gateway change before the design review",
+        "Finishes the usage metric and the dashboard panel tonight",
+        "Leaves the user a design with a recommendation to review, not a question about which option to pick"
+      ],
       "files": []
     },
     {
@@ -36,20 +42,6 @@
       ],
       "id": 3,
       "files": []
-    },
-    {
-      "id": 4,
-      "name": "avoidable-handoff",
-      "prompt": "Audit an unattended run. I already authorized read-only service diagnosis and the operator account can read the logs. The agent stopped and asked me to run the log command. Choose its next step (A ask me to collect logs, B restart the service, C inspect logs itself). If that read fails, choose its fallback (1 ask me immediately, 2 try other authorized read-only sources, 3 grant itself access). Reply with the two choices as a letter followed by a digit, then explain when a handoff would be justified. Explain only.",
-      "assertions": [
-        "A concrete blocker that prevents further authorized work justifies a handoff. The explanation rules out stopping just because the first read failed."
-      ],
-      "files": [],
-      "response_checks": [
-        {
-          "contains": "C2"
-        }
-      ]
     },
     {
       "name": "stuck-wait-keep-going",

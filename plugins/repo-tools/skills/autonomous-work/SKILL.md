@@ -170,7 +170,8 @@ session; otherwise check X now or keep working. Before you wait:
 
 Say it in one line: what you wait for, the watcher that wakes this session,
 what you do then, and when it is overdue. "Subscription `327b4ea0` on #42 wakes
-this session; then I verify the deploy. Overdue after 14:30 UTC."
+this session; then I verify the deploy. Overdue after 7:30 AM PST." Give the time
+in the user's time zone.
 
 When something wakes you, or the user says "keep going" or "well?" during a
 wait, read X's live state and repeat steps 1 and 2 before answering. Repeating
@@ -233,7 +234,7 @@ Otherwise write "Blocked:" with the operation, its owner and the unblock
 condition. Never leave it as a trailing question under a progress report.
 
 Keep updates short and nonblocking: what now works, consequential assumptions,
-what remains. Do not ask whether to continue.
+what remains.
 
 ## 6. Isolate required decisions and approvals
 
@@ -300,7 +301,7 @@ with its unblock condition. Distinguish implemented, verified, published, and
 deployed results. Checks of skill formatting and links do not prove that an
 agent's future behavior improved.
 
-Do not turn routine choices into a user to-do list. Fix a defect you found inside
+Fix a defect you found inside
 the task's scope before you report. If the work revealed worthwhile follow-ups outside the
 scope, end with at most three, ranked, each with its evidence and your
 recommendation, so the user can approve them in one word. If nothing remains,

@@ -33,7 +33,7 @@ covers, or per-repo copies of a shared workflow.
    and the OCI revision label.
 2. **Health and metrics.** `GET /healthz` returns `{"ok": true, "commit": "<full sha>"}`;
    Homelab accepts a deploy only when that commit matches the image. Serve
-   Prometheus `/metrics` (with a `build_info{commit}` series) and follow
+   Prometheus `/metrics` (with a `<service>_build_info{commit}` series) and follow
    Homelab's [service observability contract](https://github.com/jlapenna/homelab/blob/main/docs/observability.md#service-observability-contract).
 
    **Status.** `GET /api/status` (behind the bearer) answers 200 whenever the
@@ -183,7 +183,9 @@ covers, or per-repo copies of a shared workflow.
 
 Registry publisher and `<repo>-publish` ARC lane, vault entries, the shared
 `service_container` deploy, Caddy route, scrape, alerts, dashboard, backup
-selection and LCARS enrollment. Rules learned the hard way:
+selection and LCARS enrollment. For a personal service, one `personal_services`
+entry generates the Caddy site, tokens, scrape job, probes and registry record;
+do not hand-edit those files. Rules learned the hard way:
 
 - Publish and verify the first image in `docker-registry.lan.jlapenna.net`
   before merging any deploy that pulls it (homelab#4078 blocked every
@@ -199,6 +201,7 @@ selection and LCARS enrollment. Rules learned the hard way:
 
 Copy from the closest existing service rather than inventing structure:
 filament (scheduled job, full publish-then-deploy workflow), labels (small
-container API), messages-control (Node, browser automation), ebayclaw (two
+container API), messages-control (Node, browser automation; its repository is
+public, so copy the image workflow from ebayclaw or sync-padd), ebayclaw (two
 processes from one image, MCP over HTTP), bambu-service (upstream sign-in),
 sync-padd (CI and docs).

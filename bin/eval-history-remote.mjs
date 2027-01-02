@@ -18,13 +18,31 @@ export function archiveConfig() {
   return { remote: remote.replace(/\/$/, ''), rcloneConfig: process.env.EVAL_HISTORY_RCLONE_CONFIG ?? config.rcloneConfig };
 }
 
+// Known causes, most specific first. Only these fixed summaries are ever
+// printed: rclone's stderr also carries credential helper output and
+// authenticated responses, so none of its text may reach a shared log.
+const causes = [
+  [/quota is reached|QuotaExceeded|quota exceeded/i, 'the archive bucket is over its size quota'],
+  [/no space left on device/i, 'no space left on device'],
+  [/didn't find section in config file/i, 'the archive remote is not in the rclone config'],
+  [/SignatureDoesNotMatch|InvalidAccessKeyId|ExpiredToken|InvalidToken|invalid_grant|StatusCode: 401\b/i, 'the archive rejected the credentials'],
+  [/AccessDenied|StatusCode: 403\b/i, 'the archive denied access'],
+  [/NoSuchBucket|directory not found/i, 'the archive bucket or path does not exist'],
+  [/no such host|connection refused|network is unreachable|no route to host|i\/o timeout|context deadline exceeded/i, 'the archive could not be reached'],
+];
+
+export function failureReason(stderr) {
+  return causes.find(([pattern]) => pattern.test(stderr ?? ''))?.[1] ?? '';
+}
+
 function command(config, args) {
   const flags = ['--retries', '1', '--low-level-retries', '1', '--contimeout', '10s', '--timeout', '2m', '--log-level', 'ERROR'];
   if (config.rcloneConfig) flags.push('--config', config.rcloneConfig);
   const r = spawnSync('rclone', [...args, ...flags], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, timeout: 180000 });
-  // Do not relay provider diagnostics: credential helpers and authenticated
-  // responses can include private material. Preserve the native exit code.
-  if (r.error || r.status !== 0) throw Error(`Shared evaluation archive ${args[0]} failed (rclone ${r.error?.code ?? r.status}); local evidence is preserved`);
+  if (r.error || r.status !== 0) {
+    const reason = failureReason(r.stderr);
+    throw Error(`Shared evaluation archive ${args[0]} failed (rclone ${r.error?.code ?? r.status}${reason && `: ${reason}`}); local evidence is preserved`);
+  }
   return r.stdout;
 }
 

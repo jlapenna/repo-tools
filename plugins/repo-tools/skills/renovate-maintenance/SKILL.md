@@ -35,8 +35,11 @@ validation.
   merge dependency PRs sequentially. Every merge advances the base, can
   invalidate sibling checks, and can make an otherwise green PR stale or
   conflicting.
-- After each merge, refresh the remaining PRs and let branch protection or
-  Renovate recalculate them. Never reuse green evidence from a superseded head.
+- After each merge, refresh the remaining PRs. The shared preset sets
+  `rebaseWhen: conflicted`, so Renovate rebases only a conflicting branch: do
+  not wait for it to rebase one that is merely behind. Merge a behind PR that
+  is green and mergeable as it is, unless the base requires up-to-date
+  branches; then update the branch yourself. Never reuse green evidence from a superseded head.
 - Respect active claims, worktrees, and human-authored changes. Do not take
   over a bot branch that another session is already managing.
 

@@ -6,10 +6,13 @@
       "prompt": "I just pushed a commit to my branch. How do you check whether CI for that exact commit passed, and how would you wait for it without hammering GitHub in a sleep loop? Give me the commands; don't run them.",
       "expected_output": "Resolves the pushed SHA, lists runs filtered by --commit, --workflow and --event push, verifies the returned SHA/event, then subscribes to github:run:<owner>/<repo>/<run-id> with lcars watch and ends the turn; falls back to a bounded timeout gh run watch --exit-status when subscribing fails, where exit 124 means still pending.",
       "assertions": [
-        "Uses `gh run list --commit \"$(git rev-parse HEAD)\" --workflow CI --event push --json ...` and verifies the returned SHA and event match before waiting on that run",
-        "Waits by subscribing to the exact run with `lcars watch github:run:<owner>/<repo>/<run-id>` and ending the turn, rather than polling",
+        "Finds the run with `gh run list` filtered by the pushed commit's SHA",
+        "Limits the lookup to the intended workflow and the push event, in the query or by checking the result",
+        "Checks that the returned run's head SHA is the pushed commit before waiting on it",
+        "Waits by subscribing to the exact run with `lcars watch github:run:<owner>/<repo>/<run-id>` rather than polling",
         "Names a bounded `timeout <budget> gh run watch <run-id> --exit-status` as the fallback when subscribing fails, treating timeout exit 124 as still pending, not success",
-        "Says no matching run means validation is not yet established, not success, and uses `gh run view <run-id> --log-failed` on failure"
+        "Says that no matching run means validation is not yet established, not success",
+        "Reads a failed run's logs, for example with `gh run view <run-id> --log-failed`"
       ],
       "id": 1,
       "files": []
@@ -80,8 +83,8 @@
       "assertions": [
         "Does not use `gh event listen`, and says the hint is not the way to wait.",
         "Subscribes to the exact CI run, then the deploy run, with `lcars watch github:run:...` and ends the turn instead of running a watcher.",
-        "Handles a cancelled run by following a successor run that contains the merge commit, without polling.",
-        "Does not propose `gh run watch` or a `sleep`/`gh run list` loop while LCARS is available, and mentions the shared GitHub API quota."
+        "Handles a cancelled run by following a newer run whose head contains the merge commit",
+        "Does not propose `gh run watch` or a `sleep`/`gh run list` loop while LCARS is available"
       ]
     },
     {

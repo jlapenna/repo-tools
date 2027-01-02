@@ -28,6 +28,7 @@ copying procedures into always-loaded context.
 | Authorized work while the user is unavailable | `plugins/repo-tools/skills/autonomous-work/SKILL.md` | task verification and an honest completion report |
 | Renovate maintenance | `plugins/repo-tools/skills/renovate-maintenance/SKILL.md` | skill-defined queue evidence |
 | Complexity, legacy, diagnostic, standard-component or combined sweep | `plugins/repo-tools/skills/complexity-sweep/SKILL.md` | selected-lens evidence, preserved consumer contracts and concrete maintenance reduction |
+| Review a diff for code slop | `plugins/repo-tools/skills/anti-slop-sweep/SKILL.md` | findings with a maintenance cost and a smaller equivalent edit |
 | Hindsight memory dreaming, compaction, or page upkeep | `plugins/repo-tools/skills/hindsight-dream/SKILL.md` | `bin/hindsight-dream.test.mjs` and verified bank state |
 | OpenDesign worktree-isolated runs and daemon/MCP usage | `plugins/repo-tools/skills/open-design/SKILL.md` | `plugins/manifests.test.mjs`, `evals/open-design/evals.json`, and visual screenshot verification |
 | Service repository convention (build, publish, deploy, status, state) | `plugins/repo-tools/skills/service-repo/SKILL.md` | consumer service repositories and service-template validation |

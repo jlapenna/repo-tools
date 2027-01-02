@@ -69,6 +69,9 @@ shapes:
 - **Unasked or stale requirements.** A requirement the prompt never raises,
   or a detail the current skill contradicts, measures the rubric rather than
   the skill. Re-read the rubric when the skill changes.
+- **Copied from the skill.** An assertion that repeats the skill's own claim
+  passes even when the claim is wrong. Confirm commands, flags, paths and
+  defaults in the source or `--help` before you assert them.
 
 Prefer requirements the skill actually teaches over generic good practice, so
 the with-without lift shows whether the skill helps. If both arms score zero
